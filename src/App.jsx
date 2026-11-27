@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { loadCfg, saveCfg, TAG_LABELS, hospitalHelipads, landingPoints } from './config.js'
+import { loadCfg, saveCfg, TAG_LABELS, hospitalHelipads, landingPoints, DEFAULTS } from './config.js'
+import { novoHospitalDestino, hospitalParaCaso, ehPadrao, hospitalAvulsoDoCaso, hospitaisComAvulso } from './lib/hospital-destino.js'
 import { api } from './lib/backend.js'
-import { geocode, reversePlace, placeShort, fetchWeather, fetchMetar, groundRoute, transferGroundRoute, overpass, lzQuery, obstacleQuery, heliRadius } from './lib/api.js'
+import { geocode, reversePlace, placeShort, fetchWeather, fetchMetar, groundRoute, transferGroundRoute, overpass, lzQuery, obstacleQuery, heliRadius, parseMapsLink } from './lib/api.js'
 import { fonteTransbordo, limiteKm } from './lib/route-check.js'
 import { catalogNear } from './data/helipads-catalog.js'
 import { haversineKm, fmtMin, fmtClock, fmtCoords, fmtCoordsDMS, fmtCoordsDDM, gmapsLink } from './lib/geo.js'
@@ -144,6 +145,12 @@ export default function App({ user, onLogout, onRelogin }) {
 
   // recursos / destino
   const [hospitalId, setHospitalId] = useState(cfg.hospitals[0]?.id || '')
+  // hospital de destino fora da lista da Config (buscado no campo Destino):
+  // vai gravado no caso — ver lib/hospital-destino.js
+  const [hospitalCustom, setHospitalCustom] = useState(null)
+  const [hq, setHq] = useState('')               // busca de hospital fora da lista
+  const [hResults, setHResults] = useState(null)
+  const [hBusy, setHBusy] = useState(false)
   const [landingSel, setLandingSel] = useState('auto') // 'auto' | 'lz' | id de heliponto
   const [ambEta, setAmbEta] = useState('')
   const [ambSug, setAmbSug] = useState(null)
@@ -300,7 +307,10 @@ export default function App({ user, onLogout, onRelogin }) {
   const revGeoRef = useRef(0)      // invalida reverse-geocode de cliques antigos
   const pendingLzSelRef = useRef(null) // preserva lzSelId restaurado por loadCase
 
-  const hospital = cfg.hospitals.find((h) => h.id === hospitalId) || null
+  const hospitals = useMemo(() => hospitaisComAvulso(cfg.hospitals, hospitalCustom), [cfg.hospitals, hospitalCustom])
+  // Config + o hospital avulso do caso: é o que o mapa enxerga
+  const cfgRun = useMemo(() => (hospitals === cfg.hospitals ? cfg : { ...cfg, hospitals }), [cfg, hospitals])
+  const hospital = hospitals.find((h) => h.id === hospitalId) || null
 
   // a topbar pode quebrar em 2 linhas — o offset da faixa sticky segue a altura real
   useEffect(() => {
@@ -320,7 +330,7 @@ export default function App({ user, onLogout, onRelogin }) {
     if (landingSel === 'auto') return assocHelipads[0] || null
     return landingPoints(cfg).find((p) => p.id === landingSel) || null
     // eslint-disable-next-line
-  }, [hospitalId, landingSel, cfg])
+  }, [hospital, landingSel, cfg])
 
   // heliponto excluído na Config não pode ficar selecionado
   useEffect(() => {
@@ -661,6 +671,34 @@ export default function App({ user, onLogout, onRelogin }) {
     }
   }
 
+  // hospital de destino fora da lista: mesma busca do local da ocorrência
+  // (nome/endereço, "lat, lon") + link do Google Maps, como na Config
+  const escolherHospital = (r) => {
+    const name = r.nome || String(r.label || '').split(',')[0].trim() || 'Hospital de destino'
+    const h = novoHospitalDestino({ name, lat: r.lat, lon: r.lon, addr: r.label })
+    setHospitalCustom(h); setHospitalId(h.id); setLandingSel('auto')
+    setHResults(null); setHq('')
+  }
+  const buscarHospital = async () => {
+    let text = hq.trim()
+    if (!text) return
+    setHBusy(true); setHResults(null)
+    try {
+      const m = text.match(/^(-?\d+[.,]\d+)[,;\s]+(-?\d+[.,]\d+)$/)
+      if (m) { escolherHospital({ lat: parseFloat(m[1].replace(',', '.')), lon: parseFloat(m[2].replace(',', '.')), nome: 'Hospital de destino' }); return }
+      if (/(maps\.app\.goo\.gl|goo\.gl|g\.co)\//.test(text)) text = (await api.expandUrl(text)).url
+      const p = parseMapsLink(text)
+      if (p) { escolherHospital({ lat: p.lat, lon: p.lon, nome: p.name || 'Hospital de destino' }); return }
+      if (/^https?:/.test(text)) { setHResults([]); return }
+      const r = await geocode(text + (/bahia|\bba\b/i.test(text) ? '' : ', Bahia'))
+      setHResults(r.length ? r : [])
+    } catch (e) {
+      setHResults([])
+    } finally {
+      setHBusy(false)
+    }
+  }
+
   const selectPlace = (r) => {
     const seq = ++revGeoRef.current
     setScene({ lat: r.lat, lon: r.lon })
@@ -855,7 +893,7 @@ export default function App({ user, onLogout, onRelogin }) {
   // na comparação, duas telas com Config diferente se regravariam em ping-pong
   // para sempre. Eles vão junto na gravação; só não mandam nela.
   const CAMPOS_VIVOS = [
-    'id', 'scene', 'sceneLabel', 'scenePlace', 'notes', 'hospitalId', 'landingSel', 'ambEta',
+    'id', 'scene', 'sceneLabel', 'scenePlace', 'notes', 'hospitalId', 'hospitalCustom', 'landingSel', 'ambEta',
     'manualChecked', 'autoOverrides', 'critTexts', 'gateManual', 'gateOverrides', 'gateJust', 'lzSelId', 'manualLz',
     'intercorrencias', 'lzLock', 'origin', 'crew',
   ]
@@ -871,7 +909,7 @@ export default function App({ user, onLogout, onRelogin }) {
   // aplica no formulário um campo que veio de outra tela
   const SETTERS = {
     id: setCaseId, scene: setScene, sceneLabel: setSceneLabel, scenePlace: setScenePlace, notes: setNotes,
-    hospitalId: setHospitalId, landingSel: setLandingSel, ambEta: setAmbEta,
+    hospitalId: setHospitalId, hospitalCustom: setHospitalCustom, landingSel: setLandingSel, ambEta: setAmbEta,
     manualChecked: setManualChecked, autoOverrides: setAutoOverrides, critTexts: setCritTexts,
     gateManual: setGateManual, gateOverrides: setGateOverrides, gateJust: setGateJust,
     lzSelId: setLzSelId, manualLz: setManualLz, intercorrencias: setIntercorrencias,
@@ -879,7 +917,7 @@ export default function App({ user, onLogout, onRelogin }) {
   }
   const ROTULOS = {
     id: 'identificador', scene: 'local da ocorrência', sceneLabel: 'local da ocorrência', scenePlace: 'local da ocorrência',
-    notes: 'observações', hospitalId: 'hospital de destino', landingSel: 'ponto de desembarque',
+    notes: 'observações', hospitalId: 'hospital de destino', hospitalCustom: 'hospital de destino', landingSel: 'ponto de desembarque',
     ambEta: 'tempo da ambulância', manualChecked: 'pontuação', autoOverrides: 'pontuação', critTexts: 'pontuação',
     gateManual: 'condições operacionais', gateOverrides: 'condições operacionais', gateJust: 'condições operacionais',
     lzSelId: 'LZ escolhida', manualLz: 'LZ escolhida', intercorrencias: 'intercorrências',
@@ -888,7 +926,7 @@ export default function App({ user, onLogout, onRelogin }) {
   // vazio de cada campo: input controlado do React não aceita null
   const VAZIO = {
     id: '', sceneLabel: '', scenePlace: null, notes: '', ambEta: '', landingSel: 'auto',
-    hospitalId: cfg.hospitals[0]?.id || '', scene: null, lzSelId: null, manualLz: null,
+    hospitalId: cfg.hospitals[0]?.id || '', hospitalCustom: null, scene: null, lzSelId: null, manualLz: null,
     manualChecked: {}, autoOverrides: {}, critTexts: {}, gateManual: {}, gateOverrides: {}, gateJust: {}, intercorrencias: [],
     lzLock: null, origin: null, crew: {},
   }
@@ -1049,6 +1087,9 @@ export default function App({ user, onLogout, onRelogin }) {
     refAt: refMs,
     sunsetISO: sunsetISO || null,
     scene, sceneLabel, scenePlace, hospitalId, hospitalName: hospital?.name || null, landingSel, ambEta, notes,
+    // hospital fora dos padrões do app (buscado no caso ou criado na Config
+    // deste aparelho): vai inteiro, para abrir igual em qualquer tela
+    hospitalCustom: hospital && !ehPadrao(hospital, DEFAULTS.hospitals) ? hospitalParaCaso(hospital) : null,
     manualChecked, autoOverrides, critTexts, gateManual, gateOverrides, gateJust, caseTag: tag,
     lzSelId, manualLz, events, intercorrencias, lzLock, origin, crew,
     // ponto de encontro nomeado p/ o bot da missão (lzSelId sozinho não
@@ -1291,7 +1332,7 @@ export default function App({ user, onLogout, onRelogin }) {
 
   // assinatura do que compõe o caso: muda => reagenda a gravação do rascunho
   const draftSig = JSON.stringify([
-    caseId, scene, sceneLabel, notes, hospitalId, landingSel, ambEta,
+    caseId, scene, sceneLabel, notes, hospitalId, hospitalCustom, hospital?.heliponto, landingSel, ambEta,
     manualChecked, autoOverrides, gateManual, gateOverrides, gateJust,
     lzSelId, manualLz, events, dbId, lzLock, origin, crew,
   ])
@@ -1460,7 +1501,11 @@ export default function App({ user, onLogout, onRelogin }) {
     baseRef.current = c; ultimoSalvoRef.current = assinaturaViva(c)
     setCaseId(c.id || ''); setSceneLabel(c.sceneLabel || ''); setScene(c.scene); setScenePlace(c.scenePlace || null)
     setSceneLock(false)
-    const hospOk = cfg.hospitals.some((h) => h.id === c.hospitalId)
+    // hospital fora da lista desta tela: vem no próprio caso (ou é
+    // reconstruído do ponto de pouso, em caso antigo) — não vira mais HGE
+    const avulso = hospitalAvulsoDoCaso(c, cfg.hospitals)
+    setHospitalCustom(avulso); setHq(''); setHResults(null)
+    const hospOk = cfg.hospitals.some((h) => h.id === c.hospitalId) || avulso?.id === c.hospitalId
     setHospitalId(hospOk ? c.hospitalId : cfg.hospitals[0]?.id || '')
     setLandingSel(c.landingSel || 'auto'); setAmbEta(c.ambEta || ''); setNotes(c.notes || '')
     setManualChecked(c.manualChecked || {}); setAutoOverrides(c.autoOverrides || {}); setCritTexts(c.critTexts || {})
@@ -1605,7 +1650,7 @@ export default function App({ user, onLogout, onRelogin }) {
     setAmbEta(''); setLzSelId(null); setManualLz(null); setEvents({}); setLandingSel('auto'); setIntercorrencias([]); setWxChange(null)
     setLzLock(null); setOrigin(null); setCrew({})
     setCaseRefAt(null); setRefSunset(null); setNowTick(Date.now())
-    setHospitalId(cfg.hospitals[0]?.id || '')
+    setHospitalId(cfg.hospitals[0]?.id || ''); setHospitalCustom(null); setHq(''); setHResults(null)
     setWxScene(null); setWxBase(null); setMetar(null); setLzList(null); setObstacles(null); setRoute(null)
   }
 
@@ -1906,7 +1951,7 @@ export default function App({ user, onLogout, onRelogin }) {
             </div>
             {mapHint && <div className="maphint" role="status">{mapHint}</div>}
             <MapView
-              cfg={cfg} scene={scene} origin={origin} hospitalId={hospitalId} landingHelipad={landingHelipad}
+              cfg={cfgRun} scene={scene} origin={origin} hospitalId={hospitalId} landingHelipad={landingHelipad}
               lz={lzList} lzPoint={lzPoint} lzLocked={!!lzLock}
               obstacles={obstacles} route={route} transferRoute={xferRoute} mode={mapMode} showObs={showObs} showPads={showPads}
               communityLz={communityLz} aircraft={acft}
@@ -1966,15 +2011,44 @@ export default function App({ user, onLogout, onRelogin }) {
             <div className="field">
               <label>Hospital de destino</label>
               <select value={hospitalId} onChange={(e) => { setHospitalId(e.target.value); setLandingSel('auto') }}>
-                {cfg.hospitals.map((h) => {
+                {hospitals.map((h) => {
                   const sug = h.tags?.some((t) => wantedTags.has(t))
                   return (
                     <option key={h.id} value={h.id}>
-                      {sug ? '★ ' : ''}{h.name}{h.heliponto ? ' · heliponto próprio' : ''}{h.tags?.length ? ` — ${h.tags.map((t) => TAG_LABELS[t] || t).join('/')}` : ''}
+                      {sug ? '★ ' : ''}{h.name}{h.heliponto ? ' · heliponto próprio' : ''}{h.tags?.length ? ` — ${h.tags.map((t) => TAG_LABELS[t] || t).join('/')}` : ''}{h.avulso ? ' · buscado (fora da lista)' : ''}
                     </option>
                   )
                 })}
               </select>
+              <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+                <input
+                  type="text"
+                  placeholder="Outro hospital: nome, endereço, link do Maps — ou lat, lon"
+                  value={hq}
+                  onChange={(e) => setHq(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && buscarHospital()}
+                  style={{ flex: 1 }}
+                />
+                <button className="btn sec" onClick={buscarHospital} disabled={hBusy}>{hBusy ? <span className="spin" /> : <><IconSearch size={14} /> Buscar</>}</button>
+              </div>
+              {hResults && (
+                <div className="geo-results">
+                  {hResults.length === 0 && <button disabled>Nenhum resultado — tente o nome com a cidade, cole o link do Maps ou digite lat, lon</button>}
+                  {hResults.map((r, i) => (
+                    <button key={i} onClick={() => escolherHospital(r)}>{r.label}</button>
+                  ))}
+                </div>
+              )}
+              {hospital?.avulso && hospital.id === hospitalCustom?.id && (
+                <div className="small" style={{ marginTop: 6 }}>
+                  <input type="text" value={hospital.name} onChange={(e) => setHospitalCustom((h) => ({ ...h, name: e.target.value }))} style={{ width: '100%', marginBottom: 4 }} />
+                  Destino fora da lista, gravado no caso (abre igual em qualquer aparelho). {fmtCoords(hospital)}{' '}
+                  <label style={{ whiteSpace: 'nowrap' }}>
+                    <input type="checkbox" checked={!!hospital.heliponto} onChange={(e) => { setHospitalCustom((h) => ({ ...h, heliponto: e.target.checked })); setLandingSel('auto') }} /> tem heliponto próprio
+                  </label>
+                  {!hospital.heliponto && <> — sem heliponto: pouso em LZ próxima + transbordo de {cfg.times.transbordoMin} min.</>}
+                </div>
+              )}
               {hospital?.note && <div className="small">{hospital.note}</div>}
               {[...wantedTags].length > 0 && <div className="small">★ = compatível com o perfil clínico marcado</div>}
             </div>
