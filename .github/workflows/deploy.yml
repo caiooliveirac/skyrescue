@@ -53,6 +53,9 @@ jobs:
       - name: Testes de unidade (registro da equipe)
         run: node scripts/test-crew.js
 
+      - name: Testes de unidade (rota do transbordo)
+        run: node scripts/test-transbordo.js
+
       - name: Build (arquivo único)
         env:
           # opcional: embute a chave Google Maps p/ todos os usuários do site

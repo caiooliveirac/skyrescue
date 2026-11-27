@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { loadCfg, saveCfg, TAG_LABELS, hospitalHelipads, landingPoints } from './config.js'
 import { api } from './lib/backend.js'
-import { geocode, reversePlace, placeShort, fetchWeather, fetchMetar, groundRoute, overpass, lzQuery, obstacleQuery, heliRadius } from './lib/api.js'
+import { geocode, reversePlace, placeShort, fetchWeather, fetchMetar, groundRoute, transferGroundRoute, overpass, lzQuery, obstacleQuery, heliRadius } from './lib/api.js'
+import { fonteTransbordo, limiteKm } from './lib/route-check.js'
 import { catalogNear } from './data/helipads-catalog.js'
 import { haversineKm, fmtMin, fmtClock, fmtCoords, fmtCoordsDMS, fmtCoordsDDM, gmapsLink } from './lib/geo.js'
 import { origemOpcoes, origemDoPonto, origemDaAeronave, congelaLz, lzRotulo, sugestaoEmenda } from './lib/origem.js'
@@ -429,10 +430,10 @@ export default function App({ user, onLogout, onRelogin }) {
     setXferRoute(null)
     if (!hospital || hospital.heliponto || !landingHelipad) return
     const seq = ++xferSeqRef.current
-    groundRoute(landingHelipad, hospital, cfg.map?.googleKey)
+    transferGroundRoute(landingHelipad, hospital, cfg.map?.googleKey)
       .then((r) => seq === xferSeqRef.current && setXferRoute(r))
       .catch(() => {})
-  }, [hospital?.id, hospital?.heliponto, landingHelipad?.id, cfg.map?.googleKey]) // eslint-disable-line
+  }, [hospital?.id, hospital?.heliponto, hospital?.lat, hospital?.lon, landingHelipad?.id, landingHelipad?.lat, landingHelipad?.lon, cfg.map?.googleKey]) // eslint-disable-line
 
   // sugestão de ETA de ambulância a partir das bases cadastradas
   useEffect(() => {
@@ -612,7 +613,15 @@ export default function App({ user, onLogout, onRelogin }) {
     if (hospital && !hospital.verified) out.push({ level: 'info', text: `Posição de ${hospital.name} é aproximada — ajuste em Config.` })
     if (hospital && !hospital.heliponto) {
       if (landingHelipad) {
-        out.push({ level: 'info', text: `${hospital.name} sem heliponto próprio: desembarque no ${landingHelipad.name} + transbordo de ambulância (+${Math.round(mission?.finalMin ?? cfg.times.transbordoMin)} min${xferRoute ? `, rota ${xferRoute.traffic ? 'com trânsito' : 'OSRM'}` : ', estimativa fixa'}).${landingHelipad.kind === 'privado' ? ' Heliponto da rede privada — coordenar previamente o uso.' : ''}` })
+        out.push({ level: 'info', text: `${hospital.name} sem heliponto próprio: desembarque no ${landingHelipad.name} + transbordo de ambulância (+${Math.round(mission?.finalMin ?? cfg.times.transbordoMin)} min, ${fonteTransbordo(xferRoute)}).${landingHelipad.kind === 'privado' ? ' Heliponto da rede privada — coordenar previamente o uso.' : ''}` })
+        // rota do mapa absurda para um trecho curto: diz qual regra descartou e o que entrou no lugar
+        const dx = xferRoute?.descartada
+        if (dx) {
+          out.push({ level: 'warn', text: `Rota do mapa ${landingHelipad.name} → ${hospital.name} deu ${dx.distKm.toFixed(1)} km para ${dx.retaKm.toFixed(1)} km em linha reta — descartada (limite ${limiteKm(dx.retaKm).toFixed(1)} km: 3× a linha reta, com folga mínima de 5 km — acima disso costuma ser erro de encaixe na via). O transbordo usa ${xferRoute.estimada ? `estimativa pela linha reta (${xferRoute.distKm.toFixed(1)} km a 30 km/h)` : `a rota OSRM (${xferRoute.distKm.toFixed(1)} km)`}. Confirme o trajeto com a equipe de solo.` })
+        }
+        // ponto de desembarque longe do hospital: posição errada na Config (ex.: heliponto novo que ficou na posição da base)
+        const dLand = haversineKm(landingHelipad, hospital)
+        if (dLand > 10) out.push({ level: 'warn', text: `${landingHelipad.name} fica a ${dLand.toFixed(0)} km de ${hospital.name} em linha reta — transbordo longo. Confira as posições em Config.` })
       } else {
         out.push({ level: 'info', text: `${hospital.name} sem heliponto operacional: previsto pouso em LZ + transbordo (+${cfg.times.transbordoMin} min).` })
       }

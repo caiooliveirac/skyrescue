@@ -1,4 +1,5 @@
 import { haversineKm } from './geo.js'
+import { fonteTransbordo } from './route-check.js'
 
 // ---------------- Modelo de tempos ----------------
 // AÉREO  = acionamento + [pickup equipe] + voo(origem→cena) + embarque
@@ -51,8 +52,10 @@ export function computeMission({ cfg, scene, origin, hospital, lzPoint, landingH
   // transbordo = desembarque no heliponto + ambulância até o hospital pela rota
   // real (o traço reto subestimava: IML → HGE não é linha reta). Sem rota
   // (OSRM fora, LZ genérica) cai no transbordoMin fixo.
+  // a estimativa pela linha reta (rota do mapa descartada) já usa velocidade
+  // urbana: não leva o fator de trânsito do OSRM por cima
   const xferMin = transferRoute
-    ? t.desembarqueMin + transferRoute.durMin * (transferRoute.traffic ? 1 : ground.trafficFactor)
+    ? t.desembarqueMin + transferRoute.durMin * (transferRoute.traffic || transferRoute.estimada ? 1 : ground.trafficFactor)
     : null
   const finalMin = hospital ? (hospital.heliponto ? t.desembarqueMin : xferMin ?? t.transbordoMin) : null
 
@@ -74,7 +77,7 @@ export function computeMission({ cfg, scene, origin, hospital, lzPoint, landingH
       label: hospital.heliponto
         ? 'Desembarque no heliponto do hospital'
         : landingHelipad
-          ? `Transbordo ${landingHelipad.name} → ${hospital.name}${transferRoute ? ` (${transferRoute.distKm != null ? transferRoute.distKm.toFixed(1) + ' km, ' : ''}rota ${transferRoute.traffic ? 'c/ trânsito' : 'OSRM'})` : ' (estimativa fixa)'}`
+          ? `Transbordo ${landingHelipad.name} → ${hospital.name} (${fonteTransbordo(transferRoute)})` // o km vai no campo km (tabela e PDF)
           : 'Pouso em LZ + transbordo terrestre até o hospital',
       min: finalMin,
       km: transferRoute?.distKm ?? undefined,

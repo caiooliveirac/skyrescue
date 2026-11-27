@@ -5,6 +5,8 @@
 // - Overpass/OSM: áreas candidatas a pouso e obstáculos
 // - AviationWeather.gov: METAR SBSV (melhor esforço)
 
+import { conferirTransbordo } from './route-check.js'
+
 function signal(ms) {
   const c = new AbortController()
   setTimeout(() => c.abort(), ms)
@@ -206,6 +208,15 @@ export async function groundRoute(a, b, googleKey) {
     }
   }
   return osrmRoute(a, b)
+}
+
+// rota do transbordo (ponto de pouso → hospital) com conferência contra a
+// linha reta — rota absurda do mapa não infla o tempo aéreo (route-check.js)
+export function transferGroundRoute(a, b, googleKey) {
+  return conferirTransbordo(a, b, {
+    principal: () => groundRoute(a, b, googleKey),
+    reserva: () => osrmRoute(a, b),
+  })
 }
 
 const OVERPASS = [
