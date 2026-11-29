@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.jsx'
+import Simulador from './components/Simulador.jsx'
 import Login from './components/Login.jsx'
 import Acionamento from './components/Acionamento.jsx'
 import { api } from './lib/backend.js'
@@ -51,6 +52,10 @@ function Root() {
   }
   if (state === 'login') {
     return <Login onAuth={(u) => { lembrar(u); setUser(u); setState('in') }} />
+  }
+  // perfil de simulação: só a tela de simulação (a API recusa o resto)
+  if (user?.role === 'simulador') {
+    return <Simulador user={user} onLogout={() => { esquecer(); setUser(null); setState('out') }} />
   }
   // onRelogin: a sessão venceu com itens por enviar — volta ao login sem
   // apagar nada do aparelho; ao entrar de novo a caixa de saída sobe

@@ -5,7 +5,7 @@ import { query, pool } from './db.js'
 import {
   hashPassword, verifyPassword, createSession, destroySession,
   cookieOptions, authMiddleware, requireAuth, requireAdmin, requireStaff, isStaff, allowService,
-  COOKIE_NAME, startSessionGC,
+  COOKIE_NAME, startSessionGC, simuladorGate,
 } from './auth.js'
 import { startBot, notifyMission, echoMilestones, MILESTONES } from './telegram.js'
 import { sanitizePatient, PATIENT_KEYS } from './patient-fields.js'
@@ -26,6 +26,8 @@ app.use('/api/checklist-goa/nc', express.json({ limit: '4mb' }))
 app.use(express.json({ limit: '1mb' }))
 app.use(cookieParser())
 app.use(authMiddleware)
+// perfil de simulação: só o que está em SIMULADOR_PODE (auth.js); o resto, 403
+app.use(simuladorGate)
 
 // `portal`: o botão "Painel" aparece (usuário marcado e servidor com a chave)
 // `interno`: interno(a) de medicina (acesso_portal) — vê a Escala dos internos
@@ -1536,7 +1538,7 @@ app.get('/api/users', requireAdmin, async (_req, res) => {
 app.post('/api/users', requireAdmin, async (req, res) => {
   const { username, password, full_name, role } = req.body || {}
   if (!username || !password) return res.status(400).json({ error: 'usuário e senha obrigatórios' })
-  const r = ['admin', 'gestor', 'regulador', 'operador'].includes(role) ? role : 'regulador'
+  const r = ['admin', 'gestor', 'regulador', 'operador', 'simulador'].includes(role) ? role : 'regulador'
   if (String(password).length < SENHA_MIN(r)) return res.status(400).json({ error: `senha deve ter ao menos ${SENHA_MIN(r)} caracteres` })
   try {
     const { rows } = await query(
@@ -1557,7 +1559,7 @@ app.patch('/api/users/:id', requireAdmin, async (req, res) => {
   const sets = [], vals = []
   if (active !== undefined) { vals.push(active); sets.push(`active = $${vals.length}`) }
   if (typeof acesso_portal === 'boolean') { vals.push(acesso_portal); sets.push(`acesso_portal = $${vals.length}`) }
-  if (role && ['admin', 'gestor', 'regulador', 'operador'].includes(role)) { vals.push(role); sets.push(`role = $${vals.length}`) }
+  if (role && ['admin', 'gestor', 'regulador', 'operador', 'simulador'].includes(role)) { vals.push(role); sets.push(`role = $${vals.length}`) }
   if (full_name !== undefined) { vals.push(full_name); sets.push(`full_name = $${vals.length}`) }
   if (password) {
     if (String(password).length < 8) return res.status(400).json({ error: 'senha deve ter ao menos 8 caracteres' })

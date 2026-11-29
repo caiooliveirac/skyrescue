@@ -96,6 +96,26 @@ export function requireStaff(req, res, next) {
   next()
 }
 
+// ---------- perfil de simulação ----------
+// Conta de treino e planejamento (ex.: "pulsar"): abre só a tela de simulação
+// (src/components/Simulador.jsx), que calcula distâncias e tempos no próprio
+// navegador. NEGA POR PADRÃO: fora desta lista, toda rota da API responde 403
+// para ele — rota nova criada amanhã já nasce fechada, sem ninguém lembrar.
+// Sem troca de senha: a conta é compartilhada, quem troca é o admin.
+export const SIMULADOR_PODE = new Set([
+  'POST /api/auth/login',   // trocar de conta sem sair antes
+  'POST /api/auth/logout',
+  'GET /api/auth/me',
+  'GET /api/health',
+  'GET /api/expand-url',    // link curto do Google Maps no destino (só hosts do Google)
+])
+export const ehSimulador = (u) => u?.role === 'simulador'
+export function simuladorGate(req, res, next) {
+  if (!ehSimulador(req.user)) return next()
+  if (SIMULADOR_PODE.has(`${req.method} ${req.path}`)) return next()
+  return res.status(403).json({ error: 'perfil de simulação: só a tela de simulação' })
+}
+
 // limpeza periódica de sessões vencidas
 export function startSessionGC() {
   const run = () => query('DELETE FROM sessions WHERE expires_at < now()').catch(() => {})

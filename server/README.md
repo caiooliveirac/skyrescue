@@ -7,6 +7,7 @@ API de **autenticação** e **registro de casos** do SkyRescue. Node + Express +
 - **Auth:** senha com `crypto.scrypt` (nativo, sem dependência C), sessão em cookie httpOnly (`sky_sess`) com token cujo hash SHA-256 fica na tabela `sessions`. TTL padrão 12h.
 - **Casos:** registro compartilhado — todo usuário autenticado vê todos os casos, cada um com autoria (`created_by`) e trilha em `case_audit`. O snapshot completo do app vai em `cases.snapshot` (jsonb); colunas promovidas (score, local, tempos…) servem à listagem/relatório.
 - **Perfis:** `admin` (gerencia usuários e o WhatsApp), `gestor` (conta interna de configuração: valida pontos de pouso e mantém os contatos das centrais SAMU — sem usuários nem WhatsApp), `regulador`, `operador`.
+- **Perfil `simulador`** (ex.: conta `pulsar`): abre só a tela de simulação (`src/components/Simulador.jsx`) — local, decolagem, destino, mapa, tempos aéreo × terrestre, meteorologia, áreas de pouso e alertas, tudo calculado no navegador. Sem critérios, ficha, casos, acionamentos, estatísticas, equipe, escala, contatos nem posição da aeronave; nada é gravado e o Telegram nunca é acionado. A trava é no servidor: `simuladorGate` (`src/auth.js`) responde 403 a toda rota fora de `SIMULADOR_PODE` (login, logout, `/auth/me`, health e expand-url) — rota nova já nasce fechada para ele. Sem troca de senha (conta compartilhada; quem troca é o admin).
 
 ## Variáveis de ambiente (`server/.env`, só no servidor)
 
@@ -67,7 +68,12 @@ Pelo CLI no servidor (`cd /home/ubuntu/skyrescue/server`):
 ```bash
 set -a; . ./.env; set +a
 node scripts/create-user.js joao.silva 'senhaForte' regulador "Dr. João Silva"
+node scripts/create-user.js pulsar 'Frase-Forte-00' simulador "Pulsar (simulação)"
 ```
+
+Testes do perfil de simulação: `node scripts/test-simulador-gate.js` (unidade, sem banco; roda no CI) e
+`BASE=http://127.0.0.1:PORTA DATABASE_URL=postgres://…/skyrescue_test node scripts/test-simulador.js`
+(ponta a ponta: chama TODAS as rotas de `index.js` logado como simulador; só banco `_dev`/`_test`).
 
 Ou pela API (autenticado como `admin`): `POST /api/users`, `GET /api/users`, `PATCH /api/users/:id`.
 

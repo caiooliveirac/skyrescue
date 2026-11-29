@@ -258,6 +258,9 @@ export async function flush() {
         return
       }
     }
+    // conta de simulação não envia nada: a API recusaria (403) e o item de
+    // outro usuário deste aparelho seria marcado como perdido
+    if (authed.role === 'simulador') return
     for (;;) {
       // só o que é de quem está autenticado; dependente de caso que ainda não
       // tem id real espera a criação (que vem antes na fila)

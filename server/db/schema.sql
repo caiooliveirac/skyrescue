@@ -18,9 +18,11 @@ CREATE TABLE IF NOT EXISTS users (
 
 -- 'gestor': conta interna de configuração — valida pontos de pouso e mantém
 -- os contatos das centrais SAMU, mas NÃO mexe em usuários nem no WhatsApp.
+-- 'simulador': só a tela de simulação (distâncias e tempos); a API nega todo o
+-- resto (simuladorGate em src/auth.js).
 ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
 ALTER TABLE users ADD CONSTRAINT users_role_check
-  CHECK (role IN ('admin', 'gestor', 'regulador', 'operador'));
+  CHECK (role IN ('admin', 'gestor', 'regulador', 'operador', 'simulador'));
 
 -- interno(a) de medicina que abre a Mesa do plantões e o Painel pelo portal
 -- mnrs.com.br sem segunda senha (server/src/portal.js). Marcado pelo admin.

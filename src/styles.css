@@ -107,6 +107,14 @@ a { color: var(--accent); }
   display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
 }
 
+/* tela de simulação (perfil 'simulador'): faixa fixa avisando que nada é real */
+.notice-sim {
+  background: rgba(167, 139, 250, 0.12); color: #c4b5fd;
+  border-bottom-color: rgba(167, 139, 250, 0.28);
+  display: flex; align-items: center; gap: 8px;
+}
+.logo-word .beta.sim { color: #c4b5fd; border-color: rgba(167, 139, 250, 0.45); }
+
 /* ---------- faixa de decisão (sticky) ---------- */
 .decision {
   /* --topbar-h vem de um ResizeObserver no App: acompanha a topbar quebrando linha */
