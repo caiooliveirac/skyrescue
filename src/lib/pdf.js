@@ -94,7 +94,7 @@ export function printContent(c) {
       ['Caso aberto por', reg.created_by_name],
       ['Última alteração por', reg.updated_by_name],
       ['Acionamento autorizado por', por('decisao')],
-      ['Médico regulador', [p.medico || c.medico, p.crm].filter(Boolean).join(' — ')],
+      ['Médico regulador', c.assinante && !c.assinante.ok ? '' : [p.medico || c.medico, p.crm].filter(Boolean).join(' — ')],
       // fichas antigas: a equipe era texto livre na ficha (hoje: seção Aeronave e equipe)
       ['Equipe de transporte', p.equipe],
       ['Grupo da missão (Telegram)', c.events?.decisao || c.missionStatus ? (MISSAO[c.missionStatus] || 'não acionado') : ''],
@@ -171,8 +171,10 @@ export function printContent(c) {
       ['Intercorrências no transporte', p.intercorrencias],
     ),
     // a assinatura sempre "tem conteúdo": é o campo em branco para assinar
+    // interno sem médico válido: o PrintModal barra a emissão (assinaturaBloqueada)
+    assinaturaBloqueada: c.assinante && !c.assinante.ok ? c.assinante.motivo : '',
     assinatura: [
-      ['Médico', [p.medico || c.medico, p.crm].filter(Boolean).join(' — ') || 'Médico regulador'],
+      ['Médico', (c.assinante && !c.assinante.ok ? '' : [p.medico || c.medico, p.crm].filter(Boolean).join(' — ')) || 'Médico regulador'],
       ['Comandante', 'Comandante da aeronave (GOA/CBMBA)'],
     ],
   }

@@ -48,6 +48,20 @@ export function crewFilled(crew) {
   return Boolean(crew) && (CREW_SLOTS.some((s) => slotNome(crew, s.k)) || txt(crew.outros) !== '')
 }
 
+// Quem assina o prontuário. O interno(a) NUNCA assina: ele só digita e imprime,
+// então o médico responsável tem de ser um médico do cadastro (kind 'medico'),
+// com CRM, e não pode ser o próprio interno logado. Quem não é interno não tem
+// essa trava (o médico regulador é ele mesmo). Devolve {ok, motivo}.
+export function medicoAssinante({ interno, userName, patient, roster }) {
+  if (!interno) return { ok: true, motivo: '' }
+  const nome = txt(patient?.medico)
+  if (!nome) return { ok: false, motivo: 'Indique o médico que vai assinar (o interno não assina).' }
+  if (nome.toLowerCase() === txt(userName).toLowerCase()) return { ok: false, motivo: 'O interno não assina: indique o médico responsável.' }
+  if (!txt(patient?.crm)) return { ok: false, motivo: 'Falta o CRM/UF do médico que vai assinar.' }
+  if (!acharNoCadastro(roster, 'medico', nome)) return { ok: false, motivo: `${nome} não está no cadastro de médicos: use "+ cadastrar médico" na ficha.` }
+  return { ok: true, motivo: '' }
+}
+
 // "Nome — CRM 123" (ou só o nome)
 const comReg = (v) => [txt(v?.nome), txt(v?.reg)].filter(Boolean).join(' — ')
 

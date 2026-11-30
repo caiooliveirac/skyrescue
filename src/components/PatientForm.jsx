@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import { PATIENT_SECTIONS } from '../lib/patient.js'
+import { acharNoCadastro } from '../lib/crew.js'
 
 // Ficha do paciente na tela do médico logado. Mora no servidor, com espelho
 // neste aparelho para funcionar sem rede (ver src/lib/patient.js e outbox.js).
@@ -26,7 +28,47 @@ function Field({ f, value, onChange }) {
   )
 }
 
-export default function PatientForm({ patient, onChange, sync, soLocal, onEnviar, enviando, faltam = [], aviso = null }) {
+// Interno(a) nunca assina: o médico regulador vem do cadastro de médicos (o CRM
+// vem junto) e, se ainda não estiver lá, é cadastrado na hora — o médico pode
+// nem usar o sistema, ele só carimba o papel impresso.
+function MedicoDoInterno({ f, patient, onChange, roster, onRosterAdd, assinante }) {
+  const [salvando, setSalvando] = useState(false)
+  const nome = String(patient.medico || '').trim()
+  const noCadastro = acharNoCadastro(roster, 'medico', nome)
+  const escolher = (v) => {
+    onChange('medico', v)
+    const m = acharNoCadastro(roster, 'medico', v)
+    if (m) onChange('crm', m.reg || '') // outro nome não leva o CRM de outra pessoa
+  }
+  const cadastrar = async () => {
+    if (!String(patient.crm || '').trim()) { alert('Preencha o CRM/UF antes de cadastrar o médico.'); return }
+    setSalvando(true)
+    try { await onRosterAdd({ kind: 'medico', name: nome, reg: String(patient.crm).trim() }) }
+    catch (e) { alert('Falha ao cadastrar: ' + (e.message || e)) }
+    finally { setSalvando(false) }
+  }
+  return (
+    <div className={'field' + (!assinante.ok ? ' req-vazio' : '')} style={{ gridColumn: '1 / -1' }}>
+      <label>{f.label} que vai assinar<span className="req-mark" title="obrigatório"> *</span></label>
+      <div className="crew-inputs">
+        <input type="text" list="pf-medicos" value={patient.medico || ''} onChange={(e) => escolher(e.target.value)}
+          placeholder="digite ou escolha o médico" />
+        {nome && !noCadastro && (
+          <button className="btn xs ghost" disabled={salvando} onClick={cadastrar}
+            title="Guardar no cadastro de médicos (ele não precisa ter login)">{salvando ? '…' : '+ cadastrar médico'}</button>
+        )}
+      </div>
+      <datalist id="pf-medicos">
+        {roster.filter((r) => r.kind === 'medico').map((r) => <option key={r.id} value={r.name}>{r.reg || ''}</option>)}
+      </datalist>
+      <div className="small" style={{ marginTop: 4 }}>
+        {assinante.ok ? 'O PDF sai para este médico assinar/carimbar.' : assinante.motivo}
+      </div>
+    </div>
+  )
+}
+
+export default function PatientForm({ patient, onChange, sync, soLocal, onEnviar, enviando, faltam = [], aviso = null, interno = false, roster = [], onRosterAdd, assinante = { ok: true } }) {
   return (
     <div className="card" id="v-paciente">
       <h2>
@@ -66,7 +108,9 @@ export default function PatientForm({ patient, onChange, sync, soLocal, onEnviar
           <div className="groupname">{s.title}</div>
           <div className="pfgrid">
             {s.fields.filter((f) => !f.legado || String(patient[f.k] || '').trim()).map((f) => (
-              <Field key={f.k} f={f} value={patient[f.k]} onChange={onChange} />
+              interno && f.k === 'medico'
+                ? <MedicoDoInterno key={f.k} f={f} patient={patient} onChange={onChange} roster={roster} onRosterAdd={onRosterAdd} assinante={assinante} />
+                : <Field key={f.k} f={f} value={patient[f.k]} onChange={onChange} />
             ))}
           </div>
         </div>

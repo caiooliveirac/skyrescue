@@ -33,6 +33,9 @@ export default function PrintModal({ conteudo, meta, goa, onClose }) {
   const temDado = (id) => (conteudo[id] || []).length > 0
   const saem = PRINT_SECTIONS.filter((s) => sel.includes(s.id) && temDado(s.id))
   const presetAtivo = PRINT_PRESETS.find((p) => p.ids.length === sel.length && p.ids.every((id) => sel.includes(id)))?.id
+  // o interno não assina: sem médico cadastrado e com CRM, a ficha/assinatura não sai
+  const bloqueio = conteudo.assinaturaBloqueada && (sel.includes('assinatura') || sel.some((id) => PRINT_SECTIONS.find((s) => s.id === id)?.grupo === 'paciente'))
+    ? conteudo.assinaturaBloqueada : ''
   const nome = `skyrescue-${(meta.caseId || 'caso').replace(/[^\w-]+/g, '-')}${ehGoa ? '-goa' : ''}.pdf`
 
   // `baixar`: salva o arquivo; senão abre no visualizador de PDF do navegador.
@@ -40,6 +43,7 @@ export default function PrintModal({ conteudo, meta, goa, onClose }) {
   // iPhone sobretudo) trata como pop-up e bloqueia.
   const emitir = async (baixar) => {
     setErr('')
+    if (bloqueio) { setErr(bloqueio); return }
     const w = baixar ? null : window.open('', '_blank')
     if (w) w.document.write('<p style="font:16px sans-serif;padding:24px">Gerando PDF…</p>')
     setBusy(true)
@@ -112,12 +116,13 @@ export default function PrintModal({ conteudo, meta, goa, onClose }) {
           </div>
         ))}
 
+        {bloqueio && <div className="alert fail" style={{ marginTop: 12 }}>{bloqueio} Complete na Ficha do paciente (Responsável pela regulação) para gerar este PDF.</div>}
         {err && <div className="alert fail" style={{ marginTop: 12 }}>{err}</div>}
 
         <div className="print-actions">
           <span className="print-count">{saem.length} {saem.length === 1 ? 'seção' : 'seções'} no PDF</span>
-          <button className="btn sec" onClick={() => emitir(true)} disabled={busy || !saem.length}><IconDownload size={14} /> Baixar</button>
-          <button className="btn" onClick={() => emitir(false)} disabled={busy || !saem.length}>
+          <button className="btn sec" onClick={() => emitir(true)} disabled={busy || !saem.length || !!bloqueio}><IconDownload size={14} /> Baixar</button>
+          <button className="btn" onClick={() => emitir(false)} disabled={busy || !saem.length || !!bloqueio}>
             {busy ? <span className="spin" /> : <IconPrint size={14} />} Gerar PDF
           </button>
         </div>

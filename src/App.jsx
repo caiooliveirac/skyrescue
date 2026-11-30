@@ -19,7 +19,7 @@ import { LzPhotoModal } from './components/LzPhotos.jsx'
 import Checklist from './components/Checklist.jsx'
 import PatientForm from './components/PatientForm.jsx'
 import { CrewCard, CrewRosterModal } from './components/Crew.jsx'
-import { crewFilled, crewLinhas } from './lib/crew.js'
+import { crewFilled, crewLinhas, medicoAssinante } from './lib/crew.js'
 import Tracking, { MILESTONES, CANCELADO, MilestoneQuick, Intercorrencias, ultimoMarco, marcoLabel, encerrada } from './components/Tracking.jsx'
 import * as outbox from './lib/outbox.js'
 import SyncBadge from './components/SyncBadge.jsx'
@@ -1093,7 +1093,7 @@ export default function App({ user, onLogout, onRelogin }) {
   // pré-preenchido com quem está logado (se a ficha ainda não disser outro)
   const patientFor = (id) => {
     const p = readPatient(user?.id, id) || emptyPatient()
-    if (!p.medico && user?.full_name) p.medico = user.full_name
+    if (!p.medico && user?.full_name && !user.interno) p.medico = user.full_name // interno nunca assina
     return p
   }
 
@@ -1197,7 +1197,7 @@ export default function App({ user, onLogout, onRelogin }) {
         if (anterior && String(atual[k] ?? '') !== String(anterior[k] ?? '')) { base[k] = anterior[k] ?? ''; continue }
         novo[k] = base[k] ?? ''
       }
-      if (!novo.medico && user?.full_name) novo.medico = user.full_name
+      if (!novo.medico && user?.full_name && !user.interno) novo.medico = user.full_name
       basePatientRef.current = base
       setFichaPendente(false) // o servidor tem ficha: ela manda, nada a consentir
       setPatient(novo)
@@ -1577,7 +1577,8 @@ export default function App({ user, onLogout, onRelogin }) {
     tag: tagFull, scene, sceneLabel, score, gates, rec, mission, hospital, destinoLabel: destinoLabel(),
     meio: rec ? (rec.key === 'blocked' ? 'Terrestre (aéreo inviável no momento)' : rec.key === 'green' ? 'Transporte terrestre' : 'Aeromédico (helicóptero)') : '',
     landingHelipad, lzPoint, lzFixada: !!lzLock, crew, wxScene, metar, daylight, events, intercorrencias, notes,
-    patient, medico: user?.full_name || '',
+    patient, medico: user?.interno ? '' : (user?.full_name || ''),
+    assinante: medicoAssinante({ interno: !!user?.interno, userName: user?.full_name, patient, roster }),
     gateJust, pend, missionStatus: missionOpen, registro: printReg,
     decolagem: origin ? `${origin.name} (não a base)` : cfg.base?.name,
     usa: (() => {
@@ -1816,7 +1817,9 @@ export default function App({ user, onLogout, onRelogin }) {
             sync={patientSync} soLocal={fichaSoLocal} enviando={enviandoFicha}
             aviso={noServidor && <PatientConflicts caseId={dbId} count={conflitos}
               onResolved={(n) => { setConflitos(n); puxarFicha(dbId) }} />}
-            onEnviar={enviarFichaLocal} faltam={faltamPaciente} />
+            onEnviar={enviarFichaLocal} faltam={faltamPaciente}
+            interno={!!user?.interno} roster={roster} onRosterAdd={addToRoster}
+            assinante={medicoAssinante({ interno: !!user?.interno, userName: user?.full_name, patient, roster })} />
           )}
 
           {show('caso') && (
