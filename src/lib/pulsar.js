@@ -18,7 +18,8 @@ export function indexar(municipios) {
   return (municipios || []).map((m) => ({ m, k: normalizar(m.nome) }))
 }
 
-// começo do nome > começo de uma palavra > qualquer parte; empate: a maior
+// começo do nome > começo de uma palavra > qualquer parte; depois quem tem
+// referência na lista; empate: a maior
 // cidade primeiro (com "santo a", Santo Antônio de Jesus vem antes de Santo
 // Amaro — a população desempata melhor que a ordem alfabética)
 export function buscarMunicipios(indice, texto, n = 7) {
@@ -29,7 +30,9 @@ export function buscarMunicipios(indice, texto, n = 7) {
     const nivel = k.startsWith(q) ? 0 : (' ' + k).includes(' ' + q) ? 1 : k.includes(q) ? 2 : -1
     if (nivel >= 0) achados.push([nivel, m])
   }
-  achados.sort((a, b) => a[0] - b[0] || (b[1].populacao || 0) - (a[1].populacao || 0))
+  // no mesmo nível, quem está na lista do PULSAR vem antes
+  const naLista = (m) => (m.hospital_id ? 1 : 0)
+  achados.sort((a, b) => a[0] - b[0] || naLista(b[1]) - naLista(a[1]) || (b[1].populacao || 0) - (a[1].populacao || 0))
   return achados.slice(0, n).map((x) => x[1])
 }
 
@@ -120,4 +123,23 @@ export function marcasDoEixo(maxMin) {
   const out = []
   for (let t = passo; t < maxMin; t += passo) out.push(t)
   return out
+}
+
+// ---------- percurso do aéreo no PULSAR ----------
+// A proposta de acionamento do GOA marca as unidades em que o "percurso total
+// ultrapassa 300 km" — e a conta que bate com as marcas do slide é base →
+// unidade → hospital, SEM a volta (os 7 marcados passam de 300 km assim; os
+// outros ficam abaixo). A proposta inclui municípios cuja ida e volta passa do
+// limite prudencial do AS350: o GOA conta com reabastecer no destino. Então:
+//   - impeditivo só se a IDA até o hospital passar do limite prudencial;
+//   - acima de 300 km na ida = a marca do slide (atenção);
+//   - ida e volta acima do limite = aviso de reabastecer no destino.
+export const MARCA_PROPOSTA_KM = 300
+export function percursoPulsar(mission, aircraft, marcaKm = MARCA_PROPOSTA_KM) {
+  if (!mission || mission.dSH == null) return { status: 'unknown' }
+  const limite = aircraft.rangeKm * 0.8
+  const idaKm = mission.dOut + mission.dSH
+  const totalKm = mission.missionKm
+  const status = idaKm > limite ? 'fail' : idaKm > marcaKm ? 'warn' : 'ok'
+  return { status, idaKm, totalKm, limite, marcaKm, reabastecer: totalKm > limite && idaKm <= limite }
 }

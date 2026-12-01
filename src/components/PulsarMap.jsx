@@ -34,18 +34,20 @@ const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const meioReta = (a, b) => [(a.lat + b.lat) / 2, (a.lon + b.lon) / 2]
 
 // rótulo do terrestre: entre pontos a 1/4, 1/2 e 3/4 de cada trecho de
-// estrada, o mais longe da linha aérea (e do ponto onde vai o rótulo do aéreo)
-// — quando a ambulância faz o mesmo corredor da aeronave os dois não se tapam
-function lugarDoRotulo(trechos, aereo) {
+// estrada, o mais longe da linha aérea, do rótulo do aéreo e dos marcadores
+// (paciente, hospital, polo) — quando a ambulância faz o mesmo corredor da
+// aeronave os dois não se tapam, e o rótulo não cobre o paciente
+function lugarDoRotulo(trechos, aereo, marcadores = []) {
   const linha = aereo.map((p) => ({ lat: p.lat, lon: p.lon }))
   const rotAir = meioReta(aereo[0], aereo[1])
+  const evitar = [{ lat: rotAir[0], lon: rotAir[1] }, ...marcadores.filter(Boolean)]
   let melhor = null
   let dMelhor = -1
   for (const g of trechos) {
     for (const f of [0.25, 0.5, 0.75]) {
       const c = g[Math.min(g.length - 1, Math.floor(g.length * f))]
       const p = { lat: c[0], lon: c[1] }
-      const d = Math.min(minDistToLineM(p, linha), haversineKm(p, { lat: rotAir[0], lon: rotAir[1] }) * 1000)
+      const d = Math.min(minDistToLineM(p, linha), ...evitar.map((q) => haversineKm(p, q) * 1000))
       if (d > dMelhor) { dMelhor = d; melhor = c }
     }
   }
@@ -124,11 +126,11 @@ export default function PulsarMap({ base, scene, hospital, polo, rotaPolo, rotaH
     // tempos escritos no próprio caminho: aéreo no meio da perna que sai da
     // base; terrestre no trecho de estrada mais longe da linha aérea
     if (mission?.airTotal != null) {
-      L.marker(meioReta(base, scene), { icon: tagIcon('air', `${heliSvg(13)} ${fmtMin(mission.airTotal)}`), interactive: false, zIndexOffset: 900 }).addTo(lay)
+      L.marker(meioReta(base, scene), { icon: tagIcon('air', `${heliSvg(13)} ${fmtMin(mission.airTotal)}`), interactive: false, zIndexOffset: 200 }).addTo(lay)
     }
     if (mission?.ground?.total != null) {
-      const at = lugarDoRotulo(gnd, hospital ? [base, scene, hospital] : [base, scene])
-      if (at) L.marker(at, { icon: tagIcon('gnd', `${ambSvg(12)} ${fmtMin(mission.ground.total)}`), interactive: false, zIndexOffset: 900 }).addTo(lay)
+      const at = lugarDoRotulo(gnd, hospital ? [base, scene, hospital] : [base, scene], [scene, hospital, polo])
+      if (at) L.marker(at, { icon: tagIcon('gnd', `${ambSvg(12)} ${fmtMin(mission.ground.total)}`), interactive: false, zIndexOffset: 200 }).addTo(lay)
     }
 
     if (polo) {

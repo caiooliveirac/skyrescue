@@ -1642,3 +1642,18 @@ select.esc-add {
 @media print { .pz-overlay { display: none !important; } }
 .hub .tile.pulsar svg { color: #f43f5e; }
 .hub .tile.pulsar:active { border-color: #f43f5e; }
+.pz-trajeto .val small.pz-nota-hosp { color: var(--faint); font-style: italic; }
+.pz-alt { display: flex; flex-wrap: wrap; gap: 6px; }
+.pz-seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 10px; overflow: hidden; }
+.pz-seg button { background: transparent; border: 0; padding: 6px 11px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.pz-seg button + button { border-left: 1px solid var(--line-strong); }
+.pz-seg button.on { background: var(--gnd-soft); color: #fed7aa; }
+.pz-goa { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--air-soft); border: 1px solid rgba(34, 211, 238, 0.28); font-size: 12.5px; line-height: 1.4; }
+.pz-goa .t { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: #a5f3fc; margin-bottom: 4px; }
+.pz-goa .t .pz-chip { font-size: 11px; padding: 1px 8px; }
+.pz-goa .r { color: var(--muted); margin-top: 3px; }
+.pz-goa .r b { color: var(--ink); font-weight: 600; }
+.pz-fora { margin-top: 8px; }
+.pz-sug .pz-goa-tag { margin-left: auto; flex: none; font-style: normal; font-size: 10.5px; font-weight: 800; letter-spacing: 0.06em; color: var(--air); border: 1px solid rgba(34, 211, 238, 0.45); border-radius: 999px; padding: 0 7px; }
+.pz-goa details.r summary { cursor: pointer; color: var(--faint); font-size: 12px; }
+.pz-goa details.r > div { margin-top: 3px; }

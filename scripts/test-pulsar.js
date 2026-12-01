@@ -6,7 +6,7 @@
 // hospitais) — e o deploy não sai.
 import assert from 'node:assert/strict'
 import { lerArquivos, montarReferencias, resolverPolos, normalizar as normServ } from '../server/src/pulsar.js'
-import { normalizar, indexar, buscarMunicipios, sedeMaisProxima, municipioPorNome, hospitalDaRede, linhaDoTempo, posicaoEm, marcasDoEixo } from '../src/lib/pulsar.js'
+import { normalizar, indexar, buscarMunicipios, sedeMaisProxima, municipioPorNome, hospitalDaRede, linhaDoTempo, posicaoEm, marcasDoEixo, percursoPulsar } from '../src/lib/pulsar.js'
 import { computeMission } from '../src/lib/mission.js'
 import { haversineKm } from '../src/lib/geo.js'
 
@@ -58,9 +58,42 @@ t('lista com erro é recusada com o motivo', () => {
   tem('h-b: coordenada ausente ou fora da Bahia')
   tem('id ausente ou fora do padrão')
   tem('"Cidade Inventada" não existe')
-  tem('Jequié está em dois hospitais')
+  tem('Jequié aparece em duas referências')
   tem('hospital desconhecido: h-x')
   tem('"Lugar Nenhum" não existe')
+})
+
+t('lista real: as cinco regiões dos mapas inteiras + os 7 de Jequié do slide', () => {
+  const r = montarReferencias(municipios, referencias)
+  const de = new Map(r.linhas.map((l) => [l.ibge, l]))
+  const doMun = (nome) => de.get(municipios.find((m) => m.nome === nome).ibge)
+  // mapa da região = região de saúde inteira, sem sobra nem falta
+  for (const [regiao, hosp] of [['Jacobina', 'vicentina-goulart'], ['Ribeira do Pombal', 'santa-tereza'], ['Alagoinhas', 'dantas-biao'], ['Irecê', 'mario-dourado'], ['Camaçari', 'hg-camacari']]) {
+    const daRegiao = municipios.filter((m) => m.regiao === regiao)
+    for (const m of daRegiao) assert.equal(de.get(m.ibge).hospital_id, hosp, `${m.nome} (${regiao})`)
+    const comHosp = r.linhas.filter((l) => l.hospital_id === hosp).length
+    assert.equal(comHosp, daRegiao.length, `${regiao}: ${comHosp} com referência, ${daRegiao.length} na região`)
+  }
+  assert.equal(r.linhas.filter((l) => l.hospital_id).length, 19 + 16 + 18 + 19 + 6 + 7)
+  // Alagoinhas: Dantas Bião padrão, Litoral Norte como alternativa
+  assert.deepEqual(doMun('Rio Real').hospitais, ['dantas-biao', 'litoral-norte'])
+  assert.deepEqual(doMun('Mairi').hospitais, ['vicentina-goulart'])
+  // Jequié: só os citados no slide
+  assert.equal(doMun('Boa Nova').hospital_id, 'jequie')
+  assert.equal(doMun('Jequié').hospital_id, null)
+  assert.equal(doMun('Salvador').hospital_id, null)
+})
+
+t('proposta do GOA: 19 municípios, 7 acima de 300 km, todos com referência', () => {
+  const r = montarReferencias(municipios, referencias)
+  const prop = r.linhas.filter((l) => l.goa_proposta)
+  assert.equal(prop.length, 19)
+  assert.equal(r.linhas.filter((l) => l.goa_acima_300).length, 7)
+  for (const l of prop) assert.ok(l.hospital_id, `${l.ibge} na proposta sem referência`)
+  const nome = (l) => municipios.find((m) => m.ibge === l.ibge).nome
+  assert.deepEqual(r.linhas.filter((l) => l.goa_unidade).map((l) => `${nome(l)}:${l.goa_unidade}`).sort(), ['Esplanada:UPA', 'Rio Real:hospital'])
+  assert.equal(r.meta.propostaGoa.regras.length, 2)
+  assert.ok(r.meta.propostaGoa.regras.some((g) => /IAM/.test(g.caso) && /médico disponível para tripular/.test(g.texto)))
 })
 
 t('lista válida: grafia sem acento acha o município; polo da lista vale', () => {
@@ -163,6 +196,29 @@ t('tempos: mesmo modelo da tela de operação (base GOA → município → hospi
   assert.ok(m.airTotal > 85 && m.airTotal < 100, 'Jequié fica a ~1h30 de aéreo da base')
   assert.equal(m.ground.total, 0 + cfg.times.cenaMin + 4)
   assert.ok(m.missionKm > 450, 'ida e volta de Jequié passa do limite prudencial do AS350')
+})
+
+t('percurso: a conta do slide (base → unidade → hospital, sem volta) bate com as marcas de 300 km', () => {
+  const r = montarReferencias(municipios, referencias)
+  const hosp = new Map(r.hospitais.map((h) => [h.id, h]))
+  const aircraft = { cruiseKmh: 200, routeFactor: 1.05, rangeKm: 550 }
+  const base = { lat: -12.7805, lon: -38.4023 }
+  const acima = new Set(referencias.propostaGoa.acima300)
+  let batem = 0
+  for (const nome of referencias.propostaGoa.municipios) {
+    const m = municipios.find((x) => x.nome === nome)
+    const h = hosp.get(r.linhas.find((l) => l.ibge === m.ibge).hospital_id)
+    const dOut = haversineKm(base, m) * 1.05, dSH = haversineKm(m, h) * 1.05
+    const p = percursoPulsar({ dOut, dSH, missionKm: dOut + dSH + haversineKm(h, base) * 1.05 }, aircraft)
+    assert.notEqual(p.status, 'fail', `${nome}: a proposta inclui, então a ida cabe na autonomia`)
+    if ((p.status === 'warn') === acima.has(nome)) batem++
+  }
+  // 18 de 19 batem; Mairi fica no fio (~309 km) sem a marca no slide
+  assert.ok(batem >= 18, `só ${batem} de 19 batem com o slide`)
+  const longe = percursoPulsar({ dOut: 400, dSH: 80, missionKm: 900 }, aircraft)
+  assert.equal(longe.status, 'fail')
+  const perto = percursoPulsar({ dOut: 150, dSH: 80, missionKm: 460 }, aircraft)
+  assert.deepEqual([perto.status, perto.reabastecer], ['ok', true])
 })
 
 console.log(`\n${ok} testes ok`)

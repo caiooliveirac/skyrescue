@@ -387,7 +387,7 @@ CREATE INDEX IF NOT EXISTS escala_log_at_idx  ON escala_log (at DESC);
 -- o aéreo (base GOA → município → hospital de referência) com a ambulância
 -- terrestre que sai do polo da região. Só dado territorial e de rede, nenhum
 -- dado de paciente: por isso o perfil 'simulador' também lê (SIMULADOR_PODE).
--- As duas tabelas são reescritas a cada deploy a partir dos arquivos em
+-- As tabelas pulsar_* são reescritas a cada deploy a partir dos arquivos em
 -- db/ (pulsar-municipios-ba.json = IBGE/DATASUS; pulsar-referencias.json =
 -- a lista do protocolo) por src/pulsar.js — corrigir = mudar o arquivo.
 CREATE TABLE IF NOT EXISTS pulsar_hospital (
@@ -414,3 +414,17 @@ CREATE TABLE IF NOT EXISTS pulsar_municipio (
   updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS pulsar_municipio_regiao_idx ON pulsar_municipio (regiao);
+-- vários hospitais de referência (o 1º = hospital_id, o padrão) e a proposta
+-- de acionamento do GOA do PULSAR (slide): município citado, percurso total
+-- acima de 300 km e o tipo de unidade, quando o slide diz
+ALTER TABLE pulsar_municipio ADD COLUMN IF NOT EXISTS hospitais     TEXT[]  NOT NULL DEFAULT '{}';
+ALTER TABLE pulsar_municipio ADD COLUMN IF NOT EXISTS goa_proposta  BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE pulsar_municipio ADD COLUMN IF NOT EXISTS goa_acima_300 BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE pulsar_municipio ADD COLUMN IF NOT EXISTS goa_unidade   TEXT;
+
+-- textos da lista (fonte, data, regras da proposta do GOA), uma linha por chave
+CREATE TABLE IF NOT EXISTS pulsar_meta (
+  chave      TEXT PRIMARY KEY,
+  valor      JSONB NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

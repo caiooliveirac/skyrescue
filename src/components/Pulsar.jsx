@@ -18,11 +18,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { loadCfg } from '../config.js'
 import { api } from '../lib/backend.js'
 import { geocode, groundRoute, fetchWeather, reversePlace } from '../lib/api.js'
-import { computeMission, daylightCheck, rangeCheck, combinedWeatherStatus } from '../lib/mission.js'
+import { computeMission, daylightCheck, combinedWeatherStatus } from '../lib/mission.js'
 import { fmtMin, fmtKm, haversineKm } from '../lib/geo.js'
 import {
   indexar, buscarMunicipios, sedeMaisProxima, municipioPorNome, hospitalDaRede,
-  linhaDoTempo, marcasDoEixo,
+  linhaDoTempo, marcasDoEixo, percursoPulsar,
 } from '../lib/pulsar.js'
 import PulsarMap from './PulsarMap.jsx'
 import { IconPulse, IconHeli, IconAmbulance, IconSearch, IconX, IconRoute } from './Icons.jsx'
@@ -79,7 +79,28 @@ export default function Pulsar({ user, onClose }) {
   )
   const hospRef = mun?.hospital_id ? hospPorId.get(mun.hospital_id) || null : null
   const hospital = useMemo(() => hospTroca || hospitalDaRede(hospRef), [hospTroca, hospRef])
-  const polo = (poloTroca && porIbge.get(poloTroca)) || (mun && porIbge.get(mun.polo_ibge)) || null
+  const poloPadrao = (mun && porIbge.get(mun.polo_ibge)) || null
+  const polo = (poloTroca && porIbge.get(poloTroca)) || poloPadrao
+  // a proposta do GOA manda olhar primeiro se a unidade tem ambulância (e médico)
+  // própria: então a estrada é só unidade → hospital, sem vir do polo
+  const propria = Boolean(mun && poloTroca === mun.ibge && poloPadrao?.ibge !== mun.ibge)
+  const proposta = rede?.meta?.propostaGoa || null
+  // a tela é do IAM: a regra que fala de IAM fica à vista, as outras recolhidas
+  const regrasGoa = {
+    iam: (proposta?.regras || []).filter((g) => /IAM/i.test(g.caso)),
+    outras: (proposta?.regras || []).filter((g) => !/IAM/i.test(g.caso)),
+  }
+  const MUN_PROPOSTA = municipios.filter((m) => m.goa_proposta).length
+  // referências do município, em ordem (Alagoinhas tem duas)
+  const refsMun = (mun?.hospitais || []).map((id) => hospPorId.get(id)).filter(Boolean)
+  const outrasRefs = refsMun.filter((h) => h.id !== hospital?.id)
+  const posRef = hospital ? (mun?.hospitais || []).indexOf(hospital.id) : -1
+  const descricaoDestino = posRef === 0
+    ? `referência PULSAR${hospRef?.municipio ? ` · ${hospRef.municipio}` : ''}${refsMun.length > 1 ? ' (padrão da lista)' : ''}`
+    : posRef > 0
+      ? `também referência PULSAR · ${hospPorId.get(hospital.id)?.municipio || ''}`
+      : 'escolhido aqui (não é a referência da lista)'
+  const notaHosp = hospital ? hospPorId.get(hospital.id)?.nota || null : null
 
   const escolher = (m, pontoExato = null) => {
     if (!m) return
@@ -180,7 +201,7 @@ export default function Pulsar({ user, onClose }) {
   const airNoPaciente = mission ? leg('acionamento') + mission.flightOutMin : null
   const gndNoPaciente = eta
 
-  const range = rangeCheck(mission?.missionKm, cfg.aircraft)
+  const percurso = percursoPulsar(mission, cfg.aircraft)
   const daylight = daylightCheck({
     sunsetISO: wxScene?.sunset || wxBase?.sunset,
     airTotalMin: mission?.missionEndMin ?? air,
@@ -189,7 +210,7 @@ export default function Pulsar({ user, onClose }) {
     refMs: agora,
   })
   const meteo = !scene ? 'unknown' : !wxScene && !wxErr ? 'unknown' : combinedWeatherStatus(wxScene, wxBase)
-  const aereoImpedido = range.status === 'fail' || daylight.status === 'fail' || meteo === 'fail'
+  const aereoImpedido = percurso.status === 'fail' || daylight.status === 'fail' || meteo === 'fail'
 
   // ---------- corrida no mapa ----------
   const [replay, setReplay] = useState(0)
@@ -336,8 +357,9 @@ export default function Pulsar({ user, onClose }) {
       )}
 
       <div className="pz-chips">
-        <span className={'pz-chip ' + NIVEL[range.status]} title={range.note}>
-          Autonomia {range.status === 'fail' ? `excedida · ${fmtKm(range.missionKm)} de ${fmtKm(range.limit)}` : range.status === 'ok' ? `ok · ${fmtKm(range.missionKm)}` : '—'}
+        <span className={'pz-chip ' + NIVEL[percurso.status]}
+          title={`Base → ${mun.nome} → hospital, em linha reta × fator de rota. Limite prudencial: ${fmtKm(percurso.limite)}; a proposta do GOA marca acima de ${percurso.marcaKm} km.`}>
+          Até o hospital {percurso.idaKm != null ? fmtKm(percurso.idaKm) : '—'}{percurso.status === 'warn' ? ` · acima de ${percurso.marcaKm} km` : percurso.status === 'fail' ? ' · além da autonomia' : ''}
         </span>
         <span className={'pz-chip ' + NIVEL[daylight.status]} title={daylight.note}>
           Luz do dia {daylight.status === 'ok' ? `ok · pôr do sol ${daylight.sunset ? daylight.sunset.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : ''}` : daylight.status === 'warn' ? 'apertada' : daylight.status === 'fail' ? 'insuficiente' : '…'}
@@ -346,8 +368,11 @@ export default function Pulsar({ user, onClose }) {
           Meteorologia {meteo === 'ok' ? 'favorável' : meteo === 'warn' ? 'marginal' : meteo === 'fail' ? 'desfavorável' : '…'}
         </span>
       </div>
-      {range.status === 'fail' && (
-        <div className="small pz-nota fail">O voo completo (base → {mun.nome} → hospital → base, ~{fmtKm(range.missionKm)}) passa do limite prudencial de {fmtKm(range.limit)} do {cfg.aircraft.model}: só com reabastecimento no caminho.</div>
+      {percurso.status === 'fail' && (
+        <div className="small pz-nota fail">Só a ida (base → {mun.nome} → hospital, ~{fmtKm(percurso.idaKm)}) já passa do limite prudencial de {fmtKm(percurso.limite)} do {cfg.aircraft.model}: precisa reabastecer no caminho.</div>
+      )}
+      {percurso.reabastecer && (
+        <div className="small pz-nota">Ida e volta à base dá ~{fmtKm(percurso.totalKm)}, acima do limite prudencial de {fmtKm(percurso.limite)}: a volta depende de reabastecer no destino.</div>
       )}
       {daylight.status === 'fail' && <div className="small pz-nota fail">{daylight.note} O GOA voa só de dia (VFR).</div>}
 
@@ -365,6 +390,7 @@ export default function Pulsar({ user, onClose }) {
           Tempos fixos da Config: decolagem {cfg.times.acionamentoMin} min, embarque {cfg.times.embarqueMin} min, atendimento terrestre {cfg.times.cenaMin} min,
           {hospital?.heliponto ? ` desembarque ${cfg.times.desembarqueMin} min.` : ` pouso fora do hospital + transbordo ${cfg.times.transbordoMin} min (hospital sem heliponto).`}
         </div>
+        {rede?.meta?.fonte && <div className="small" style={{ marginTop: 6 }}>Lista do PULSAR: {rede.meta.fonte}</div>}
       </details>
     </div>
   )
@@ -396,7 +422,8 @@ export default function Pulsar({ user, onClose }) {
               <button key={m.ibge} role="option" aria-selected={i === realce} className={i === realce ? 'on' : ''}
                 onMouseDown={(e) => e.preventDefault()} onClick={() => escolher(m)}>
                 <b>{m.nome}</b>
-                <span>{m.hospital_id && hospPorId.get(m.hospital_id) ? `→ ${hospPorId.get(m.hospital_id).nome}` : `região de ${m.regiao}`}</span>
+                <span>{m.hospital_id && hospPorId.get(m.hospital_id) ? `→ ${hospPorId.get(m.hospital_id).nome}` : `região de ${m.regiao} · fora da lista`}</span>
+                {m.goa_proposta && <i className="pz-goa-tag" title="Na proposta de acionamento do GOA do PULSAR">GOA</i>}
               </button>
             ))}
           </div>
@@ -414,13 +441,23 @@ export default function Pulsar({ user, onClose }) {
               <span className="rot">Destino</span>
               <span className="val">
                 {hospital
-                  ? <><b>{hospital.name}</b>{hospital.heliponto ? ' · heliponto' : ''}<small>{hospTroca ? 'escolhido aqui (não é a referência da lista)' : hospRef?.municipio ? `referência PULSAR · ${hospRef.municipio}` : 'referência PULSAR'}</small></>
+                  ? <><b>{hospital.name}</b>{hospital.heliponto ? ' · heliponto' : ''}<small>{descricaoDestino}</small>
+                      {notaHosp && <small className="pz-nota-hosp">{notaHosp}</small>}</>
                   : <span className="pz-alerta">{listaVazia
                       ? 'A lista de referências do PULSAR ainda não foi carregada no sistema — escolha o hospital de destino.'
                       : `${mun.nome} não está na lista de referências do PULSAR — escolha o hospital de destino.`}</span>}
               </span>
               <button className="btn xs sec" onClick={() => setEditando(editando === 'hosp' ? null : 'hosp')}>{hospital ? 'trocar' : 'escolher'}</button>
             </div>
+            {outrasRefs.length > 0 && editando !== 'hosp' && (
+              <div className="pz-editar pz-alt">
+                {outrasRefs.map((h) => (
+                  <button key={h.id} className="btn xs sec" onClick={() => setHospTroca(h.id === hospRef?.id ? null : hospitalDaRede(h))}>
+                    {h.id === hospRef?.id ? 'voltar para' : 'também referência:'} {h.nome}
+                  </button>
+                ))}
+              </div>
+            )}
             {(editando === 'hosp' || !hospital) && (
               <div className="pz-editar">
                 <select value={hospSelectValue} onChange={(e) => escolherHosp(e.target.value)}>
@@ -453,10 +490,20 @@ export default function Pulsar({ user, onClose }) {
             <div className="linha">
               <span className="rot">Ambulância</span>
               <span className="val">
-                {polo ? <><b>sai de {polo.nome}</b><small>{poloTroca ? 'escolhido aqui' : mun.polo_da_lista ? 'definido na lista do PULSAR' : `maior cidade da região de saúde de ${mun.regiao}`}</small></> : '—'}
+                {propria
+                  ? <><b>da própria unidade em {mun.nome}</b><small>leva o paciente direto ao hospital</small></>
+                  : polo ? <><b>sai de {polo.nome}</b><small>{poloTroca ? 'escolhido aqui' : mun.polo_da_lista ? 'definido na lista do PULSAR' : `maior cidade da região de saúde de ${mun.regiao}`}</small></> : '—'}
               </span>
               <button className="btn xs sec" onClick={() => setEditando(editando === 'polo' ? null : 'polo')}>trocar</button>
             </div>
+            {poloPadrao && poloPadrao.ibge !== mun.ibge && editando !== 'polo' && (
+              <div className="pz-editar">
+                <div className="pz-seg" role="group" aria-label="De onde sai a ambulância">
+                  <button className={!poloTroca ? 'on' : ''} onClick={() => setPoloTroca(null)}>vem de {poloPadrao.nome}</button>
+                  <button className={propria ? 'on' : ''} onClick={() => setPoloTroca(mun.ibge)}>unidade tem ambulância</button>
+                </div>
+              </div>
+            )}
             {editando === 'polo' && (
               <div className="pz-editar">
                 <select value={polo?.ibge || ''} onChange={(e) => { const v = Number(e.target.value); setPoloTroca(v === mun.polo_ibge ? null : v); setEditando(null) }}>
@@ -468,6 +515,23 @@ export default function Pulsar({ user, onClose }) {
                 </select>
               </div>
             )}
+            {mun.goa_proposta ? (
+              <div className="pz-goa">
+                <div className="t">
+                  <IconHeli size={14} /> <b>{proposta?.titulo || 'Proposta de acionamento do GOA'}</b>
+                  {mun.goa_unidade && <span className="pz-chip none">{mun.goa_unidade}</span>}
+                  {mun.goa_acima_300 && <span className="pz-chip warn" title={proposta?.nota300 || ''}>percurso total &gt; 300 km</span>}
+                </div>
+                {regrasGoa.iam.map((g) => <div key={g.caso} className="r"><b>{g.caso}:</b> {g.texto}</div>)}
+                {regrasGoa.outras.length > 0 && (
+                  <details className="r"><summary>{regrasGoa.outras.map((g) => g.caso).join(' · ')}</summary>
+                    {regrasGoa.outras.map((g) => <div key={g.caso}><b>{g.caso}:</b> {g.texto}</div>)}
+                  </details>
+                )}
+              </div>
+            ) : hospRef ? (
+              <div className="small pz-fora">{mun.nome} não está na proposta de acionamento do GOA do PULSAR (slide com {MUN_PROPOSTA} municípios).</div>
+            ) : null}
           </div>
         )}
       </div>

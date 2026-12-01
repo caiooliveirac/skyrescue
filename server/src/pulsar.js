@@ -41,7 +41,7 @@ export function lerArquivos(dir = DIR) {
 const dentroDaBahia = (lat, lon) => lat > -18.6 && lat < -8.3 && lon > -46.7 && lon < -37.3
 
 // Confere a lista contra os municípios e devolve o que gravar.
-// { hospitais, linhas: [{ ibge, hospital_id, polo_ibge }], erros: [texto] }
+// { hospitais, linhas: [{ ibge, hospital_id, hospitais, polo_ibge, goa_* }], meta, erros: [texto] }
 export function montarReferencias(municipios, ref) {
   const erros = []
   const porNome = new Map()
@@ -72,15 +72,22 @@ export function montarReferencias(municipios, ref) {
     })
   }
 
-  const hospitalDe = new Map() // ibge -> hospital_id
+  // referências: cada entrada lista os hospitais em ordem (o 1º é o destino
+  // padrão; os outros aparecem na tela como "também referência"). Aceita o
+  // formato antigo, com um `hospital` só.
+  const hospitaisDe = new Map() // ibge -> [hospital_id, ...]
   for (const r of ref.referencias || []) {
-    if (!idsHosp.has(r.hospital)) { erros.push(`referência para hospital desconhecido: ${r.hospital}`); continue }
+    const hs = r.hospitais || (r.hospital ? [r.hospital] : [])
+    const onde = `referências de ${hs.join(' + ') || '?'}`
+    if (!hs.length) { erros.push(`${onde}: sem hospital`); continue }
+    const desconhecidos = hs.filter((h) => !idsHosp.has(h))
+    if (desconhecidos.length) { erros.push(`referência para hospital desconhecido: ${desconhecidos.join(', ')}`); continue }
     for (const nome of r.municipios || []) {
-      const m = acha(nome, `referências de ${r.hospital}`)
+      const m = acha(nome, onde)
       if (!m) continue
-      const antes = hospitalDe.get(m.ibge)
-      if (antes && antes !== r.hospital) erros.push(`${m.nome} está em dois hospitais: ${antes} e ${r.hospital}`)
-      hospitalDe.set(m.ibge, r.hospital)
+      const antes = hospitaisDe.get(m.ibge)
+      if (antes) erros.push(`${m.nome} aparece em duas referências: ${antes.join(' + ')} e ${hs.join(' + ')}`)
+      hospitaisDe.set(m.ibge, hs)
     }
   }
 
@@ -91,18 +98,43 @@ export function montarReferencias(municipios, ref) {
     if (m && p) poloDe.set(m.ibge, p.ibge)
   }
 
-  const linhas = municipios.map((m) => ({
-    ibge: m.ibge, hospital_id: hospitalDe.get(m.ibge) || null, polo_ibge: poloDe.get(m.ibge) || null,
-  }))
-  return { hospitais, linhas, erros }
+  // proposta de acionamento do GOA (slide do PULSAR): quem está nela, quem
+  // passa de 300 km de percurso total e o tipo de unidade, quando citado
+  const prop = ref.propostaGoa || null
+  const naProposta = new Set()
+  const acima300 = new Set()
+  const unidadeDe = new Map()
+  if (prop) {
+    for (const nome of prop.municipios || []) { const m = acha(nome, 'proposta do GOA'); if (m) naProposta.add(m.ibge) }
+    for (const nome of prop.acima300 || []) {
+      const m = acha(nome, 'proposta do GOA (acima de 300 km)')
+      if (m && !naProposta.has(m.ibge)) erros.push(`proposta do GOA: ${m.nome} marcado acima de 300 km mas fora da lista da proposta`)
+      if (m) acima300.add(m.ibge)
+    }
+    for (const [nome, u] of Object.entries(prop.unidade || {})) { const m = acha(nome, 'proposta do GOA (unidade)'); if (m) unidadeDe.set(m.ibge, String(u)) }
+  }
+  const meta = prop
+    ? { propostaGoa: { titulo: prop.titulo || 'Proposta de acionamento do GOA', regras: prop.regras || [], nota300: prop.nota300 || null } }
+    : {}
+  if (ref.fonte) meta.fonte = ref.fonte
+  if (ref.atualizado) meta.atualizado = ref.atualizado
+
+  const linhas = municipios.map((m) => {
+    const hs = hospitaisDe.get(m.ibge) || []
+    return {
+      ibge: m.ibge, hospital_id: hs[0] || null, hospitais: hs, polo_ibge: poloDe.get(m.ibge) || null,
+      goa_proposta: naProposta.has(m.ibge), goa_acima_300: acima300.has(m.ibge), goa_unidade: unidadeDe.get(m.ibge) || null,
+    }
+  })
+  return { hospitais, linhas, meta, erros }
 }
 
 // Reescreve as duas tabelas numa transação. `client` = conexão do pool.
 export async function aplicarPulsar(client, { municipios, referencias } = lerArquivos()) {
-  const { hospitais, linhas, erros } = montarReferencias(municipios, referencias)
+  const { hospitais, linhas, meta, erros } = montarReferencias(municipios, referencias)
   if (erros.length) throw new Error('lista do PULSAR com erro:\n  - ' + erros.join('\n  - '))
   const ref = new Map(linhas.map((l) => [l.ibge, l]))
-  const rows = municipios.map((m) => ({ ...m, hospital_id: ref.get(m.ibge).hospital_id, polo_ibge: ref.get(m.ibge).polo_ibge }))
+  const rows = municipios.map((m) => ({ ...m, ...ref.get(m.ibge) }))
   await client.query('BEGIN')
   try {
     await client.query(
@@ -114,13 +146,23 @@ export async function aplicarPulsar(client, { municipios, referencias } = lerArq
       [JSON.stringify(hospitais)]
     )
     await client.query(
-      `INSERT INTO pulsar_municipio (ibge, nome, lat, lon, populacao, regiao, macro, hospital_id, polo_ibge)
-       SELECT ibge, nome, lat, lon, pop, regiao, macro, hospital_id, polo_ibge
-         FROM json_to_recordset($1::json) AS x(ibge int, nome text, lat float8, lon float8, pop int, regiao text, macro text, hospital_id text, polo_ibge int)
+      `INSERT INTO pulsar_municipio (ibge, nome, lat, lon, populacao, regiao, macro, hospital_id, hospitais, polo_ibge,
+         goa_proposta, goa_acima_300, goa_unidade)
+       SELECT ibge, nome, lat, lon, pop, regiao, macro, hospital_id,
+              ARRAY(SELECT json_array_elements_text(hospitais)), polo_ibge, goa_proposta, goa_acima_300, goa_unidade
+         FROM json_to_recordset($1::json) AS x(ibge int, nome text, lat float8, lon float8, pop int, regiao text, macro text,
+           hospital_id text, hospitais json, polo_ibge int, goa_proposta bool, goa_acima_300 bool, goa_unidade text)
        ON CONFLICT (ibge) DO UPDATE SET nome = EXCLUDED.nome, lat = EXCLUDED.lat, lon = EXCLUDED.lon,
          populacao = EXCLUDED.populacao, regiao = EXCLUDED.regiao, macro = EXCLUDED.macro,
-         hospital_id = EXCLUDED.hospital_id, polo_ibge = EXCLUDED.polo_ibge, updated_at = now()`,
+         hospital_id = EXCLUDED.hospital_id, hospitais = EXCLUDED.hospitais, polo_ibge = EXCLUDED.polo_ibge,
+         goa_proposta = EXCLUDED.goa_proposta, goa_acima_300 = EXCLUDED.goa_acima_300, goa_unidade = EXCLUDED.goa_unidade,
+         updated_at = now()`,
       [JSON.stringify(rows)]
+    )
+    await client.query(
+      `INSERT INTO pulsar_meta (chave, valor) VALUES ('lista', $1::jsonb)
+       ON CONFLICT (chave) DO UPDATE SET valor = EXCLUDED.valor, updated_at = now()`,
+      [JSON.stringify(meta)]
     )
     // saiu da lista = sai da tabela (as referências a ele já foram reescritas acima)
     await client.query('DELETE FROM pulsar_hospital WHERE NOT (id = ANY($1::text[]))', [hospitais.map((h) => h.id)])
@@ -134,6 +176,7 @@ export async function aplicarPulsar(client, { municipios, referencias } = lerArq
     hospitais: hospitais.length,
     municipios: rows.length,
     comReferencia: rows.filter((r) => r.hospital_id).length,
+    naPropostaGoa: rows.filter((r) => r.goa_proposta).length,
   }
 }
 
@@ -153,9 +196,12 @@ export function resolverPolos(municipios) {
 }
 
 export async function listarPulsar(q) {
-  const [h, m] = await Promise.all([
+  const [h, m, meta] = await Promise.all([
     q(`SELECT id, nome, municipio, lat, lon, heliponto, nota FROM pulsar_hospital ORDER BY nome`),
-    q(`SELECT ibge, nome, lat, lon, populacao, regiao, macro, hospital_id, polo_ibge FROM pulsar_municipio ORDER BY nome`),
+    q(`SELECT ibge, nome, lat, lon, populacao, regiao, macro, hospital_id, hospitais, polo_ibge,
+              goa_proposta, goa_acima_300, goa_unidade
+         FROM pulsar_municipio ORDER BY nome`),
+    q(`SELECT valor FROM pulsar_meta WHERE chave = 'lista'`),
   ])
-  return { hospitais: h.rows, municipios: resolverPolos(m.rows) }
+  return { hospitais: h.rows, municipios: resolverPolos(m.rows), meta: meta.rows[0]?.valor || {} }
 }
