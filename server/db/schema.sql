@@ -381,3 +381,36 @@ CREATE TABLE IF NOT EXISTS escala_log (
 );
 CREATE INDEX IF NOT EXISTS escala_log_dia_idx ON escala_log (dia);
 CREATE INDEX IF NOT EXISTS escala_log_at_idx  ON escala_log (at DESC);
+
+-- ---------- PULSAR (IAM com supra — rede de referência da Bahia) ----------
+-- Tela própria (src/components/Pulsar.jsx): diz onde o paciente está e compara
+-- o aéreo (base GOA → município → hospital de referência) com a ambulância
+-- terrestre que sai do polo da região. Só dado territorial e de rede, nenhum
+-- dado de paciente: por isso o perfil 'simulador' também lê (SIMULADOR_PODE).
+-- As duas tabelas são reescritas a cada deploy a partir dos arquivos em
+-- db/ (pulsar-municipios-ba.json = IBGE/DATASUS; pulsar-referencias.json =
+-- a lista do protocolo) por src/pulsar.js — corrigir = mudar o arquivo.
+CREATE TABLE IF NOT EXISTS pulsar_hospital (
+  id         TEXT PRIMARY KEY,
+  nome       TEXT NOT NULL,
+  municipio  TEXT,
+  lat        DOUBLE PRECISION NOT NULL,
+  lon        DOUBLE PRECISION NOT NULL,
+  heliponto  BOOLEAN NOT NULL DEFAULT FALSE,
+  nota       TEXT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS pulsar_municipio (
+  ibge        INTEGER PRIMARY KEY,          -- código IBGE de 7 dígitos
+  nome        TEXT NOT NULL,
+  lat         DOUBLE PRECISION NOT NULL,    -- sede do município
+  lon         DOUBLE PRECISION NOT NULL,
+  populacao   INTEGER,                      -- Censo 2022
+  regiao      TEXT NOT NULL,                -- região de saúde (28 na Bahia)
+  macro       TEXT,                         -- macrorregião de saúde (9)
+  hospital_id TEXT REFERENCES pulsar_hospital(id) ON DELETE SET NULL,
+  polo_ibge   INTEGER,                      -- de onde sai a ambulância; NULL = maior cidade da região
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS pulsar_municipio_regiao_idx ON pulsar_municipio (regiao);

@@ -1,0 +1,506 @@
+// Tela PULSAR — acionamento do protocolo de IAM com supra da Bahia.
+//
+// Uma pergunta só: onde está o paciente. O município já traz o hospital de
+// referência do PULSAR e o polo de onde sairia a ambulância terrestre (a maior
+// cidade da região de saúde, ou o que a lista disser). A tela responde com
+// dois números lado a lado:
+//   AÉREO     = decolagem da base GOA → voo até o município → embarque →
+//               voo até o hospital de referência → desembarque/transbordo
+//   TERRESTRE = ambulância do polo até o município → atendimento → estrada
+//               até o mesmo hospital
+// Tudo com os mesmos módulos da tela de operação (computeMission, rotas,
+// meteorologia), então os números batem com os da regulação. Sem critérios,
+// ficha, LZ, casos: num acionamento do PULSAR isso só atrapalha.
+//
+// Nada é gravado e ninguém é acionado. A rede vem de GET /api/pulsar
+// (server/src/pulsar.js), guardada no aparelho para abrir na hora.
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { loadCfg } from '../config.js'
+import { api } from '../lib/backend.js'
+import { geocode, groundRoute, fetchWeather, reversePlace } from '../lib/api.js'
+import { computeMission, daylightCheck, rangeCheck, combinedWeatherStatus } from '../lib/mission.js'
+import { fmtMin, fmtKm, haversineKm } from '../lib/geo.js'
+import {
+  indexar, buscarMunicipios, sedeMaisProxima, municipioPorNome, hospitalDaRede,
+  linhaDoTempo, marcasDoEixo,
+} from '../lib/pulsar.js'
+import PulsarMap from './PulsarMap.jsx'
+import { IconPulse, IconHeli, IconAmbulance, IconSearch, IconX, IconRoute } from './Icons.jsx'
+
+const CACHE = 'skyrescue_pulsar_rede_v1'
+const lerCache = () => { try { return JSON.parse(localStorage.getItem(CACHE)) } catch (e) { return null } }
+const gravarCache = (r) => { try { localStorage.setItem(CACHE, JSON.stringify(r)) } catch (e) { /* ok */ } }
+
+// "1h05" / "48 min" — o número grande do placar
+function tempoGrande(min) {
+  if (min == null || isNaN(min)) return '—'
+  const r = Math.round(min)
+  if (r < 60) return <>{r}<small> min</small></>
+  return <>{Math.floor(r / 60)}<small>h</small>{String(r % 60).padStart(2, '0')}</>
+}
+
+const NIVEL = { ok: 'ok', warn: 'warn', fail: 'fail', unknown: 'none' }
+
+export default function Pulsar({ user, onClose }) {
+  const [cfg] = useState(loadCfg)
+  const base = cfg.base
+  const gKey = cfg.map?.googleKey
+
+  // ---------- rede do PULSAR ----------
+  const [rede, setRede] = useState(lerCache)
+  const [redeErr, setRedeErr] = useState(null)
+  useEffect(() => {
+    api.pulsar()
+      .then((r) => { setRede(r); gravarCache(r); setRedeErr(null) })
+      .catch((e) => setRedeErr(e.message || String(e)))
+  }, [])
+  const municipios = rede?.municipios || []
+  const hospitaisRede = rede?.hospitais || []
+  const indice = useMemo(() => indexar(municipios), [rede]) // eslint-disable-line
+  const porIbge = useMemo(() => new Map(municipios.map((m) => [m.ibge, m])), [rede]) // eslint-disable-line
+  const hospPorId = useMemo(() => new Map(hospitaisRede.map((h) => [h.id, h])), [rede]) // eslint-disable-line
+
+  // ---------- onde está o paciente ----------
+  const [texto, setTexto] = useState('')
+  const [aberto, setAberto] = useState(false)
+  const [realce, setRealce] = useState(0)
+  const sugestoes = useMemo(() => buscarMunicipios(indice, texto), [indice, texto])
+  const [mun, setMun] = useState(null)
+  const [ponto, setPonto] = useState(null) // ponto exato marcado no mapa (senão a sede)
+  const [hospTroca, setHospTroca] = useState(null) // hospital escolhido no lugar da referência
+  const [poloTroca, setPoloTroca] = useState(null) // ibge do polo escolhido no lugar do padrão
+  const [editando, setEditando] = useState(null) // 'hosp' | 'polo' | null
+  const inputRef = useRef(null)
+  const cliqueSeq = useRef(0)
+
+  const scene = useMemo(
+    () => (ponto ? { lat: ponto.lat, lon: ponto.lon } : mun ? { lat: mun.lat, lon: mun.lon } : null),
+    [ponto, mun]
+  )
+  const hospRef = mun?.hospital_id ? hospPorId.get(mun.hospital_id) || null : null
+  const hospital = useMemo(() => hospTroca || hospitalDaRede(hospRef), [hospTroca, hospRef])
+  const polo = (poloTroca && porIbge.get(poloTroca)) || (mun && porIbge.get(mun.polo_ibge)) || null
+
+  const escolher = (m, pontoExato = null) => {
+    if (!m) return
+    setMun(m); setPonto(pontoExato); setHospTroca(null); setPoloTroca(null); setEditando(null)
+    setTexto(m.nome); setAberto(false); setRealce(0)
+    inputRef.current?.blur()
+  }
+  const limpar = () => {
+    cliqueSeq.current++
+    setMun(null); setPonto(null); setHospTroca(null); setPoloTroca(null); setEditando(null)
+    setTexto(''); setAberto(true)
+    setTimeout(() => inputRef.current?.focus(), 0)
+  }
+  const teclas = (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setRealce((i) => Math.min(i + 1, sugestoes.length - 1)) }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setRealce((i) => Math.max(i - 1, 0)) }
+    else if (e.key === 'Enter' && sugestoes[realce]) escolher(sugestoes[realce])
+    else if (e.key === 'Escape') setAberto(false)
+  }
+
+  // clique no mapa: o ponto exato vale; o município é o do endereço (Nominatim)
+  // ou, sem resposta, o da sede mais próxima
+  const clicarMapa = async (lat, lon) => {
+    if (!municipios.length) return
+    const seq = ++cliqueSeq.current
+    const perto = sedeMaisProxima(municipios, { lat, lon })
+    escolher(perto, { lat, lon })
+    const r = await reversePlace(lat, lon)
+    if (seq !== cliqueSeq.current) return
+    const m = municipioPorNome(municipios, r.place?.cidade)
+    if (m && m.ibge !== perto.ibge) { setMun(m); setTexto(m.nome) }
+  }
+
+  // ---------- rotas terrestres ----------
+  const [rotaHosp, setRotaHosp] = useState(null)
+  const [rotaHospErr, setRotaHospErr] = useState(null)
+  const [rotaPolo, setRotaPolo] = useState(null)
+  const [rotaPoloErr, setRotaPoloErr] = useState(null)
+  const seqHosp = useRef(0)
+  const seqPolo = useRef(0)
+  const [tentativa, setTentativa] = useState(0)
+
+  useEffect(() => {
+    setRotaHosp(null); setRotaHospErr(null)
+    if (!scene || !hospital) return
+    const seq = ++seqHosp.current
+    groundRoute(scene, hospital, gKey)
+      .then((r) => seq === seqHosp.current && setRotaHosp(r))
+      .catch((e) => seq === seqHosp.current && setRotaHospErr(e.message || String(e)))
+  }, [scene, hospital?.lat, hospital?.lon, gKey, tentativa]) // eslint-disable-line
+
+  useEffect(() => {
+    setRotaPolo(null); setRotaPoloErr(null)
+    if (!scene || !polo) return
+    // ambulância já está na cidade do paciente: sem estrada a percorrer
+    if (haversineKm(polo, scene) < 0.5) { setRotaPolo({ durMin: 0, distKm: 0, geo: null, traffic: true, local: true }); return }
+    const seq = ++seqPolo.current
+    groundRoute(polo, scene, gKey)
+      .then((r) => seq === seqPolo.current && setRotaPolo(r))
+      .catch((e) => seq === seqPolo.current && setRotaPoloErr(e.message || String(e)))
+  }, [scene, polo?.ibge, gKey, tentativa]) // eslint-disable-line
+
+  // ---------- meteorologia e luz do dia ----------
+  const [wxScene, setWxScene] = useState(null)
+  const [wxErr, setWxErr] = useState(null)
+  const [wxBase, setWxBase] = useState(null)
+  useEffect(() => {
+    setWxScene(null); setWxErr(null)
+    if (!scene) return
+    let vivo = true
+    fetchWeather(scene.lat, scene.lon).then((w) => vivo && setWxScene(w)).catch((e) => vivo && setWxErr(e.message || String(e)))
+    return () => { vivo = false }
+  }, [scene])
+  useEffect(() => {
+    let vivo = true
+    fetchWeather(base.lat, base.lon).then((w) => vivo && setWxBase(w)).catch(() => {})
+    return () => { vivo = false }
+  }, [base.lat, base.lon])
+  const [agora, setAgora] = useState(() => Date.now())
+  useEffect(() => {
+    const id = setInterval(() => setAgora(Date.now()), 30_000)
+    return () => clearInterval(id)
+  }, [])
+
+  // ---------- cálculo ----------
+  const eta = rotaPolo ? rotaPolo.durMin * (rotaPolo.traffic ? 1 : cfg.ground.trafficFactor) : null
+  const mission = useMemo(
+    () => computeMission({
+      cfg, scene, origin: null, hospital, lzPoint: null, landingHelipad: null,
+      groundRoute: rotaHosp, transferRoute: null, ambulanceEtaMin: eta,
+    }),
+    [cfg, scene, hospital, rotaHosp, eta]
+  )
+  const air = mission?.airTotal ?? null
+  const gnd = mission?.ground?.total ?? null
+  const leg = (k) => mission?.legs.find((l) => l.k === k)?.min ?? 0
+  // chegada ao paciente: aeronave = decolagem + voo de ida (com a parada da equipe, se houver)
+  const airNoPaciente = mission ? leg('acionamento') + mission.flightOutMin : null
+  const gndNoPaciente = eta
+
+  const range = rangeCheck(mission?.missionKm, cfg.aircraft)
+  const daylight = daylightCheck({
+    sunsetISO: wxScene?.sunset || wxBase?.sunset,
+    airTotalMin: mission?.missionEndMin ?? air,
+    nightAllowed: cfg.ops.nightAllowed,
+    marginMin: cfg.ops.sunsetMarginMin,
+    refMs: agora,
+  })
+  const meteo = !scene ? 'unknown' : !wxScene && !wxErr ? 'unknown' : combinedWeatherStatus(wxScene, wxBase)
+  const aereoImpedido = range.status === 'fail' || daylight.status === 'fail' || meteo === 'fail'
+
+  // ---------- corrida no mapa ----------
+  const [replay, setReplay] = useState(0)
+  const corrida = useMemo(() => {
+    if (air == null || gnd == null || !scene || !hospital || !polo) return null
+    const S = [scene.lat, scene.lon], H = [hospital.lat, hospital.lon], B = [base.lat, base.lon], P = [polo.lat, polo.lon]
+    return {
+      air: linhaDoTempo([
+        { min: leg('acionamento'), em: B },
+        { min: mission.flightOutMin, geo: [B, S] },
+        { min: leg('embarque'), em: S },
+        { min: leg('voo_volta'), geo: [S, H] },
+        { min: leg('final'), em: H },
+      ]),
+      gnd: linhaDoTempo([
+        { min: mission.ground.etaMin, geo: rotaPolo?.geo?.length > 1 ? rotaPolo.geo : [P, S] },
+        { min: mission.ground.cenaMin, em: S },
+        { min: mission.ground.toHospMin, geo: rotaHosp?.geo?.length > 1 ? rotaHosp.geo : [S, H] },
+      ]),
+      replay,
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [air, gnd, scene, hospital, polo, rotaPolo, rotaHosp, replay])
+
+  // ---------- trocar hospital ----------
+  const [hq, setHq] = useState('')
+  const [hRes, setHRes] = useState(null)
+  const [hBusy, setHBusy] = useState(false)
+  // sem lista carregada, os hospitais de hemodinâmica da Config servem de opção
+  const hospCfg = useMemo(
+    () => (cfg.hospitals || []).filter((h) => (h.tags || []).some((t) => t === 'iam' || t === 'hemodinamica')),
+    [cfg.hospitals]
+  )
+  const escolherHosp = (v) => {
+    if (v === 'ref') setHospTroca(null)
+    else if (v.startsWith('rede:')) setHospTroca(hospitalDaRede(hospPorId.get(v.slice(5))))
+    else if (v.startsWith('cfg:')) {
+      const h = hospCfg.find((x) => x.id === v.slice(4))
+      if (h) setHospTroca({ id: h.id, name: h.name, lat: h.lat, lon: h.lon, heliponto: !!h.heliponto, tags: [], note: '' })
+    }
+    setEditando(null)
+  }
+  const buscarHosp = async () => {
+    const t = hq.trim()
+    if (!t) return
+    setHBusy(true); setHRes(null)
+    try {
+      const r = await geocode(t + (/bahia|\bba\b/i.test(t) ? '' : ', Bahia'))
+      setHRes(r)
+    } catch (e) {
+      setHRes([])
+    } finally {
+      setHBusy(false)
+    }
+  }
+  const pegarHospBuscado = (r) => {
+    setHospTroca({ id: 'avulso', name: String(r.label).split(',')[0].trim() || 'Hospital', lat: r.lat, lon: r.lon, heliponto: false, tags: [], note: '' })
+    setHRes(null); setHq(''); setEditando(null)
+  }
+  const hospSelectValue = !hospTroca ? 'ref' : hospPorId.has(hospTroca.id) ? `rede:${hospTroca.id}` : hospCfg.some((h) => h.id === hospTroca.id) ? `cfg:${hospTroca.id}` : 'avulso'
+
+  // polos possíveis: cidades da mesma região (maiores primeiro) + polos das outras regiões
+  const opcoesPolo = useMemo(() => {
+    if (!mun) return []
+    const mesma = municipios.filter((m) => m.regiao === mun.regiao).sort((a, b) => (b.populacao || 0) - (a.populacao || 0))
+    const polos = new Set(municipios.map((m) => m.polo_ibge))
+    const outros = municipios.filter((m) => polos.has(m.ibge) && m.regiao !== mun.regiao).sort((a, b) => a.nome.localeCompare(b.nome))
+    return [{ grupo: `Região de saúde de ${mun.regiao}`, itens: mesma }, { grupo: 'Polos das outras regiões', itens: outros }]
+  }, [mun, municipios])
+
+  // ---------- blocos ----------
+  const max = Math.max(air || 0, gnd || 0)
+  const marcas = marcasDoEixo(max)
+  const pct = (m) => `${Math.max(0, (m / max) * 100)}%`
+  const segsAir = mission && air != null ? [
+    { k: 'acion', min: leg('acionamento'), cls: 'idle', t: 'Acionamento → decolagem' },
+    { k: 'ida', min: mission.flightOutMin, cls: 'move', t: `Voo base → ${mun?.nome || 'paciente'}` },
+    { k: 'emb', min: leg('embarque'), cls: 'idle', t: 'Pouso + embarque do paciente' },
+    { k: 'volta', min: leg('voo_volta'), cls: 'move', t: `Voo → ${hospital?.name || 'hospital'}` },
+    { k: 'final', min: leg('final'), cls: 'idle', t: hospital?.heliponto ? 'Desembarque no heliponto' : 'Pouso próximo + transbordo' },
+  ] : []
+  const segsGnd = mission && gnd != null ? [
+    { k: 'desl', min: mission.ground.etaMin, cls: 'move', t: `Ambulância ${polo?.nome || 'polo'} → ${mun?.nome || 'paciente'}` },
+    { k: 'cena', min: mission.ground.cenaMin, cls: 'idle', t: 'Atendimento e embarque' },
+    { k: 'transp', min: mission.ground.toHospMin, cls: 'move', t: `Estrada → ${hospital?.name || 'hospital'}` },
+  ] : []
+
+  const carregandoGnd = scene && hospital && polo && gnd == null && !rotaHospErr && !rotaPoloErr
+
+  const placar = mun && hospital && (
+    <div className="pz-card pz-placar">
+      <div className="pz-lados">
+        <div className={'pz-lado air' + (aereoImpedido ? ' impedido' : '') + (air != null && gnd != null && air <= gnd ? ' vence' : '')}>
+          <div className="k"><IconHeli size={16} /> Aéreo</div>
+          <div className="v">{tempoGrande(air)}</div>
+          <div className="s">no paciente em {fmtMin(airNoPaciente)}</div>
+        </div>
+        <div className={'pz-lado gnd' + (air != null && gnd != null && gnd < air ? ' vence' : '')}>
+          <div className="k"><IconAmbulance size={16} /> Terrestre</div>
+          <div className="v">{carregandoGnd ? <span className="spin" /> : tempoGrande(gnd)}</div>
+          <div className="s">{rotaPolo?.local ? <>ambulância já na cidade</> : gndNoPaciente != null ? <>no paciente em {fmtMin(gndNoPaciente)}</> : rotaPoloErr || rotaHospErr ? 'sem rota terrestre' : 'calculando a estrada…'}</div>
+        </div>
+      </div>
+
+      {air != null && gnd != null && max > 0 && (
+        <div className="pz-barras" role="img" aria-label={`Aéreo ${fmtMin(air)}, terrestre ${fmtMin(gnd)}`}>
+          {[['air', segsAir, air, airNoPaciente], ['gnd', segsGnd, gnd, gndNoPaciente]].map(([k, segs, total, contato]) => (
+            <div key={k} className={'pz-barra ' + k}>
+              <span className="ico">{k === 'air' ? <IconHeli size={14} /> : <IconAmbulance size={14} />}</span>
+              <div className="trilho">
+                {marcas.map((m) => <i key={m} className="grade" style={{ left: pct(m) }} />)}
+                {segs.map((s) => (
+                  <div key={s.k} className={'seg ' + s.cls} style={{ width: pct(s.min) }} title={`${s.t}: ${fmtMin(s.min)}`} />
+                ))}
+                {contato != null && <i className="contato" style={{ left: pct(contato) }} title={`Chega ao paciente em ${fmtMin(contato)}`} />}
+              </div>
+              <b className="fim">{fmtMin(total)}</b>
+            </div>
+          ))}
+          <div className="pz-barra eixo">
+            <span />
+            <div className="trilho">
+              {marcas.map((m) => <span key={m} style={{ left: pct(m) }}>{m % 60 === 0 ? `${m / 60} h` : `${m} min`}</span>)}
+            </div>
+            <span />
+          </div>
+          <div className="pz-legenda"><span><i className="move" /> em deslocamento</span><span><i className="idle" /> parado (decolagem, embarque, entrega)</span><span><i className="contato" /> chega ao paciente</span></div>
+        </div>
+      )}
+
+      {air != null && gnd != null && (
+        <div className={'pz-delta ' + (gnd - air >= 0 ? 'air' : 'gnd')}>
+          {gnd - air >= 0
+            ? <>A aeronave entrega o paciente <b>{fmtMin(gnd - air)}</b> antes</>
+            : <>A ambulância entrega o paciente <b>{fmtMin(air - gnd)}</b> antes</>}
+          {aereoImpedido && <span className="pz-alerta"> · mas o aéreo está impedido agora (ver abaixo)</span>}
+        </div>
+      )}
+      {(rotaHospErr || rotaPoloErr) && (
+        <div className="small" style={{ marginTop: 8 }}>
+          Sem rota terrestre ({rotaPoloErr ? `${polo?.nome} → ${mun.nome}` : `${mun.nome} → hospital`}): o serviço de rotas não respondeu.{' '}
+          <button className="btn xs sec" onClick={() => setTentativa((n) => n + 1)}>tentar de novo</button>
+        </div>
+      )}
+
+      <div className="pz-chips">
+        <span className={'pz-chip ' + NIVEL[range.status]} title={range.note}>
+          Autonomia {range.status === 'fail' ? `excedida · ${fmtKm(range.missionKm)} de ${fmtKm(range.limit)}` : range.status === 'ok' ? `ok · ${fmtKm(range.missionKm)}` : '—'}
+        </span>
+        <span className={'pz-chip ' + NIVEL[daylight.status]} title={daylight.note}>
+          Luz do dia {daylight.status === 'ok' ? `ok · pôr do sol ${daylight.sunset ? daylight.sunset.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : ''}` : daylight.status === 'warn' ? 'apertada' : daylight.status === 'fail' ? 'insuficiente' : '…'}
+        </span>
+        <span className={'pz-chip ' + NIVEL[meteo]} title="Pior condição entre a base e o local (Open-Meteo, indicativo — a palavra final é do piloto)">
+          Meteorologia {meteo === 'ok' ? 'favorável' : meteo === 'warn' ? 'marginal' : meteo === 'fail' ? 'desfavorável' : '…'}
+        </span>
+      </div>
+      {range.status === 'fail' && (
+        <div className="small pz-nota fail">O voo completo (base → {mun.nome} → hospital → base, ~{fmtKm(range.missionKm)}) passa do limite prudencial de {fmtKm(range.limit)} do {cfg.aircraft.model}: só com reabastecimento no caminho.</div>
+      )}
+      {daylight.status === 'fail' && <div className="small pz-nota fail">{daylight.note} O GOA voa só de dia (VFR).</div>}
+
+      <details className="pz-etapas">
+        <summary>Etapas e premissas</summary>
+        <table className="legtable">
+          <tbody>
+            {segsAir.map((s) => <tr key={'a' + s.k}><td><IconHeli size={12} /> {s.t}</td><td>{fmtMin(s.min)}</td></tr>)}
+            {segsGnd.map((s) => <tr key={'g' + s.k}><td><IconAmbulance size={12} /> {s.t}{s.k === 'desl' && rotaPolo?.distKm != null ? ` · ${fmtKm(rotaPolo.distKm)}` : s.k === 'transp' && rotaHosp?.distKm != null ? ` · ${fmtKm(rotaHosp.distKm)}` : ''}</td><td>{fmtMin(s.min)}</td></tr>)}
+          </tbody>
+        </table>
+        <div className="small" style={{ marginTop: 6 }}>
+          Voo em linha reta × {cfg.aircraft.routeFactor} a {cfg.aircraft.cruiseKmh} km/h ({cfg.aircraft.model}), saindo de {base.name}.
+          Estrada {rotaHosp?.traffic ? 'pelo Google com trânsito de agora' : `pelo OSRM × ${cfg.ground.trafficFactor} (sem trânsito em tempo real)`}.
+          Tempos fixos da Config: decolagem {cfg.times.acionamentoMin} min, embarque {cfg.times.embarqueMin} min, atendimento terrestre {cfg.times.cenaMin} min,
+          {hospital?.heliponto ? ` desembarque ${cfg.times.desembarqueMin} min.` : ` pouso fora do hospital + transbordo ${cfg.times.transbordoMin} min (hospital sem heliponto).`}
+        </div>
+      </details>
+    </div>
+  )
+
+  const listaVazia = rede && hospitaisRede.length === 0
+
+  const painel = (
+    <div className="pz-panel">
+      <div className="pz-card pz-onde">
+        <label htmlFor="pz-mun">Onde está o paciente?</label>
+        <div className="pz-busca">
+          <IconSearch size={18} />
+          <input
+            id="pz-mun" ref={inputRef} type="text" autoComplete="off" spellCheck="false"
+            placeholder={rede ? 'Município — ex.: Jequié, Irecê, Valença' : 'carregando municípios…'}
+            value={texto}
+            onChange={(e) => { setTexto(e.target.value); setAberto(true); setRealce(0) }}
+            onFocus={() => setAberto(true)}
+            onBlur={() => setTimeout(() => setAberto(false), 150)}
+            onKeyDown={teclas}
+            autoFocus
+          />
+          {(texto || mun) && <button className="pz-limpa" onClick={limpar} title="Limpar"><IconX size={15} /></button>}
+        </div>
+        {aberto && texto && !(mun && texto === mun.nome) && (
+          <div className="pz-sug" role="listbox">
+            {sugestoes.length === 0 && <div className="vazio">Nenhum município da Bahia com “{texto}”.</div>}
+            {sugestoes.map((m, i) => (
+              <button key={m.ibge} role="option" aria-selected={i === realce} className={i === realce ? 'on' : ''}
+                onMouseDown={(e) => e.preventDefault()} onClick={() => escolher(m)}>
+                <b>{m.nome}</b>
+                <span>{m.hospital_id && hospPorId.get(m.hospital_id) ? `→ ${hospPorId.get(m.hospital_id).nome}` : `região de ${m.regiao}`}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {!mun && <div className="small" style={{ marginTop: 6 }}>…ou toque no mapa onde o paciente está.</div>}
+        {redeErr && !rede && <div className="small pz-nota fail">Não consegui carregar os municípios ({redeErr}). Confira a conexão e recarregue.</div>}
+
+        {mun && (
+          <div className="pz-trajeto">
+            <div className="linha">
+              <span className="rot">Paciente</span>
+              <span className="val"><b>{mun.nome}</b>{ponto ? ' · ponto marcado no mapa' : ''}<small>região de saúde de {mun.regiao}</small></span>
+            </div>
+            <div className="linha">
+              <span className="rot">Destino</span>
+              <span className="val">
+                {hospital
+                  ? <><b>{hospital.name}</b>{hospital.heliponto ? ' · heliponto' : ''}<small>{hospTroca ? 'escolhido aqui (não é a referência da lista)' : hospRef?.municipio ? `referência PULSAR · ${hospRef.municipio}` : 'referência PULSAR'}</small></>
+                  : <span className="pz-alerta">{listaVazia
+                      ? 'A lista de referências do PULSAR ainda não foi carregada no sistema — escolha o hospital de destino.'
+                      : `${mun.nome} não está na lista de referências do PULSAR — escolha o hospital de destino.`}</span>}
+              </span>
+              <button className="btn xs sec" onClick={() => setEditando(editando === 'hosp' ? null : 'hosp')}>{hospital ? 'trocar' : 'escolher'}</button>
+            </div>
+            {(editando === 'hosp' || !hospital) && (
+              <div className="pz-editar">
+                <select value={hospSelectValue} onChange={(e) => escolherHosp(e.target.value)}>
+                  <option value="ref" disabled={!hospRef}>{hospRef ? `Referência: ${hospRef.nome}` : 'Sem referência na lista'}</option>
+                  {hospitaisRede.length > 0 && (
+                    <optgroup label="Hospitais do PULSAR">
+                      {hospitaisRede.map((h) => <option key={h.id} value={`rede:${h.id}`}>{h.nome}{h.municipio ? ` — ${h.municipio}` : ''}</option>)}
+                    </optgroup>
+                  )}
+                  {hospCfg.length > 0 && (
+                    <optgroup label="Salvador — hemodinâmica (Config)">
+                      {hospCfg.map((h) => <option key={h.id} value={`cfg:${h.id}`}>{h.name}</option>)}
+                    </optgroup>
+                  )}
+                  {hospSelectValue === 'avulso' && <option value="avulso">{hospTroca.name} (buscado)</option>}
+                </select>
+                <div className="row" style={{ marginTop: 6 }}>
+                  <input type="text" placeholder="Outro hospital: nome e cidade" value={hq}
+                    onChange={(e) => setHq(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && buscarHosp()} style={{ flex: 1 }} />
+                  <button className="btn sec" onClick={buscarHosp} disabled={hBusy}>{hBusy ? <span className="spin" /> : 'Buscar'}</button>
+                </div>
+                {hRes && (
+                  <div className="geo-results">
+                    {hRes.length === 0 && <button disabled>Nada encontrado — tente o nome com a cidade</button>}
+                    {hRes.map((r, i) => <button key={i} onClick={() => pegarHospBuscado(r)}>{r.label}</button>)}
+                  </div>
+                )}
+              </div>
+            )}
+            <div className="linha">
+              <span className="rot">Ambulância</span>
+              <span className="val">
+                {polo ? <><b>sai de {polo.nome}</b><small>{poloTroca ? 'escolhido aqui' : mun.polo_da_lista ? 'definido na lista do PULSAR' : `maior cidade da região de saúde de ${mun.regiao}`}</small></> : '—'}
+              </span>
+              <button className="btn xs sec" onClick={() => setEditando(editando === 'polo' ? null : 'polo')}>trocar</button>
+            </div>
+            {editando === 'polo' && (
+              <div className="pz-editar">
+                <select value={polo?.ibge || ''} onChange={(e) => { const v = Number(e.target.value); setPoloTroca(v === mun.polo_ibge ? null : v); setEditando(null) }}>
+                  {opcoesPolo.map((g) => (
+                    <optgroup key={g.grupo} label={g.grupo}>
+                      {g.itens.map((m) => <option key={m.ibge} value={m.ibge}>{m.nome}{m.ibge === mun.polo_ibge ? ' (padrão)' : ''}</option>)}
+                    </optgroup>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+      {placar}
+    </div>
+  )
+
+  return (
+    <div className="pz">
+      <div className="pz-top">
+        <div className="pz-marca"><IconPulse size={20} /></div>
+        <div className="pz-titulo">
+          <div className="t">PULSAR</div>
+          <div className="s">IAM com supra · aéreo × terrestre até a referência</div>
+        </div>
+        <div className="spacer" />
+        {corrida && <button className="tbtn" onClick={() => setReplay((n) => n + 1)} title="Ver de novo os dois veículos no mapa"><IconRoute size={14} /> <span className="tlabel">Repetir no mapa</span></button>}
+        {user && <span className="who">{user.full_name || user.username}</span>}
+        <button className="tbtn" onClick={onClose} title="Voltar à tela de antes"><IconX size={14} /> <span className="tlabel">Fechar</span></button>
+      </div>
+      <div className="pz-corpo">
+        {painel}
+        <div className="pz-mapcol">
+          <PulsarMap
+            base={base} scene={scene} hospital={hospital} polo={polo}
+            rotaPolo={rotaPolo} rotaHosp={rotaHosp} mission={mission}
+            corrida={corrida} onMapClick={clicarMapa}
+          />
+        </div>
+      </div>
+      <div className="pz-rodape">
+        Estimativa para apoiar o acionamento — não substitui a regulação nem a decisão do comandante da aeronave. Nada aqui é gravado e ninguém é acionado.
+      </div>
+    </div>
+  )
+}

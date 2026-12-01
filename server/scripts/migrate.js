@@ -4,6 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { query, pool } from '../src/db.js'
 import { hashPassword } from '../src/auth.js'
+import { aplicarPulsar } from '../src/pulsar.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -11,6 +12,15 @@ async function main() {
   const sql = fs.readFileSync(path.join(__dirname, '..', 'db', 'schema.sql'), 'utf8')
   await query(sql)
   console.log('schema aplicado.')
+
+  // rede do PULSAR: as tabelas seguem os arquivos de db/ (src/pulsar.js)
+  const conn = await pool.connect()
+  try {
+    const p = await aplicarPulsar(conn)
+    console.log(`PULSAR: ${p.municipios} municípios, ${p.hospitais} hospitais, ${p.comReferencia} municípios com referência.`)
+  } finally {
+    conn.release()
+  }
 
   // missões que ninguém encerrou (o marco "Aeronave liberada" não foi marcado)
   // continuariam sendo a "missão ativa" do bot para sempre — o /caso e os

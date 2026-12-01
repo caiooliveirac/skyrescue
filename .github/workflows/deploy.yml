@@ -59,6 +59,9 @@ jobs:
       - name: Testes de unidade (hospital de destino fora da lista)
         run: node scripts/test-hospital-destino.js
 
+      - name: Testes de unidade (PULSAR — municípios, lista de referências e tela)
+        run: node scripts/test-pulsar.js
+
       - name: Testes de unidade (perfil de simulação barrado na API)
         run: cd server && npm ci --no-audit --no-fund && node scripts/test-simulador-gate.js
 

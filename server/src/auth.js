@@ -108,6 +108,7 @@ export const SIMULADOR_PODE = new Set([
   'GET /api/auth/me',
   'GET /api/health',
   'GET /api/expand-url',    // link curto do Google Maps no destino (só hosts do Google)
+  'GET /api/pulsar',        // rede do PULSAR: municípios e hospitais de referência, sem paciente
 ])
 export const ehSimulador = (u) => u?.role === 'simulador'
 export function simuladorGate(req, res, next) {

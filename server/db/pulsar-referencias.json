@@ -1,0 +1,8 @@
+{
+  "_leia": "Lista do PULSAR (IAM com supra): hospital de referência de cada município da Bahia. É a fonte da verdade — o deploy (scripts/migrate.js → src/pulsar.js) grava isto nas tabelas pulsar_hospital e pulsar_municipio. Município fora da lista fica sem referência e a tela pede o hospital. 'polos' troca a cidade de onde sai a ambulância terrestre (padrão: a maior cidade da região de saúde). Nomes de município como no IBGE; acento e maiúsculas não importam.",
+  "fonte": null,
+  "atualizado": null,
+  "hospitais": [],
+  "referencias": [],
+  "polos": {}
+}

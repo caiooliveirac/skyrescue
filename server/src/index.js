@@ -15,6 +15,7 @@ import { sugerirCriterios, iaDisponivel } from './ia.js'
 import { portalConfigurado, destinoPortal } from './portal.js'
 import * as checklist from './checklist.js'
 import { clientIp, str, lerAcionamento, cadeiaAcionamento } from './acionamento-publico.js'
+import { listarPulsar } from './pulsar.js'
 
 const app = express()
 app.set('trust proxy', 1) // atrás do nginx/Cloudflare
@@ -1575,6 +1576,19 @@ app.patch('/api/users/:id', requireAdmin, async (req, res) => {
   if (active === false || password) // sessões deixam de valer ao desativar/trocar senha
     await query('DELETE FROM sessions WHERE user_id = $1', [req.params.id])
   res.json({ user: rows[0] })
+})
+
+// ---------- PULSAR (IAM com supra) ----------
+// Municípios da Bahia com o hospital de referência e o polo da ambulância
+// terrestre (src/pulsar.js). Só dado territorial e de rede — o perfil de
+// simulação também lê (SIMULADOR_PODE). A tela guarda a última cópia.
+app.get('/api/pulsar', requireAuth, async (_req, res) => {
+  try {
+    res.json(await listarPulsar(query))
+  } catch (e) {
+    console.error('pulsar:', e)
+    res.status(500).json({ error: 'falha ao ler a rede do PULSAR' })
+  }
 })
 
 const PORT = Number(process.env.PORT || 3012)

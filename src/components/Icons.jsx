@@ -59,6 +59,13 @@ export const IconAmbulance = (p) => (
   </S>
 )
 
+// traçado de ECG — tela do PULSAR (IAM com supra)
+export const IconPulse = (p) => (
+  <S {...p}>
+    <path d="M2 12h4.5l2-5 3.5 11 2.5-8 1.5 2H22" />
+  </S>
+)
+
 export const IconClock = (p) => (
   <S {...p}>
     <circle cx="12" cy="12" r="8.5" />

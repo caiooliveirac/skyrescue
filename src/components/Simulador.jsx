@@ -27,7 +27,7 @@ import { rankLZ, parseObstacles } from '../lib/lz.js'
 import { statusLz, alertasDoCenario } from '../lib/cenario.js'
 import MapView from './MapView.jsx'
 import { TimePanel, WeatherPanel, LZPanel, AlertsPanel, CoordReadout } from './Results.jsx'
-import { IconHeli, IconPlus, IconSearch, IconPin, IconTarget, IconZap, IconHelipadH, IconClock, IconCloud, IconAlert, IconRoute, IconX } from './Icons.jsx'
+import { IconPulse, IconHeli, IconPlus, IconSearch, IconPin, IconTarget, IconZap, IconHelipadH, IconClock, IconCloud, IconAlert, IconRoute, IconX } from './Icons.jsx'
 
 function useWide() {
   const mq = () => window.matchMedia('(min-width: 1020px)')
@@ -48,7 +48,7 @@ const STATUS_BADGE = {
   fail: <span className="badge fail">IMPEDITIVO</span>,
 }
 
-export default function Simulador({ user, onLogout }) {
+export default function Simulador({ user, onLogout, onPulsar }) {
   const wide = useWide()
   // Config deste aparelho (bases, hospitais, helipontos, fatores) — só leitura aqui
   const [cfg] = useState(loadCfg)
@@ -591,6 +591,7 @@ export default function Simulador({ user, onLogout }) {
           </div>
         </div>
         <div className="spacer" />
+        {onPulsar && <button className="tbtn pulsar" onClick={onPulsar} title="IAM com supra: tempo aéreo × terrestre até o hospital de referência"><IconPulse size={15} /> PULSAR</button>}
         <button className="tbtn" onClick={novaSimulacao} title="Limpar e começar outra simulação"><IconPlus size={14} /> <span className="tlabel">Nova simulação</span></button>
         {user && <span className="who" title={user.role}>{user.full_name || user.username}</span>}
         <button className="tbtn" onClick={sair} title="Encerrar sessão"><IconX size={14} /> <span className="tlabel">Sair</span></button>

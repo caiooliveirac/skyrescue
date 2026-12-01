@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.jsx'
 import Simulador from './components/Simulador.jsx'
+import Pulsar from './components/Pulsar.jsx'
 import Login from './components/Login.jsx'
 import Acionamento from './components/Acionamento.jsx'
 import { api } from './lib/backend.js'
@@ -25,6 +26,19 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 function Root() {
   const [state, setState] = useState('checking') // 'checking' | 'in' | 'out' | 'login'
   const [user, setUser] = useState(null)
+  // tela PULSAR: abre por cima da tela de antes, que segue montada (o caso em
+  // andamento não se perde). Entra no histórico: o "voltar" do celular fecha.
+  const [pulsar, setPulsar] = useState(false)
+  useEffect(() => {
+    const h = () => setPulsar(Boolean(history.state?.pulsar))
+    window.addEventListener('popstate', h)
+    return () => window.removeEventListener('popstate', h)
+  }, [])
+  const abrirPulsar = () => { history.pushState({ pulsar: true }, ''); setPulsar(true) }
+  const fecharPulsar = () => { if (history.state?.pulsar) history.back(); else setPulsar(false) }
+  const telaPulsar = pulsar && user && (
+    <div className="pz-overlay"><Pulsar user={user} onClose={fecharPulsar} /></div>
+  )
 
   useEffect(() => {
     api.me()
@@ -55,14 +69,22 @@ function Root() {
   }
   // perfil de simulação: só a tela de simulação (a API recusa o resto)
   if (user?.role === 'simulador') {
-    return <Simulador user={user} onLogout={() => { esquecer(); setUser(null); setState('out') }} />
+    return (
+      <>
+        <Simulador user={user} onPulsar={abrirPulsar} onLogout={() => { esquecer(); setUser(null); setState('out') }} />
+        {telaPulsar}
+      </>
+    )
   }
   // onRelogin: a sessão venceu com itens por enviar — volta ao login sem
   // apagar nada do aparelho; ao entrar de novo a caixa de saída sobe
   return (
-    <App user={user}
-      onLogout={() => { esquecer(); setUser(null); setState('out') }}
-      onRelogin={() => setState('login')} />
+    <>
+      <App user={user} onPulsar={abrirPulsar}
+        onLogout={() => { esquecer(); setUser(null); setState('out') }}
+        onRelogin={() => setState('login')} />
+      {telaPulsar}
+    </>
   )
 }
 

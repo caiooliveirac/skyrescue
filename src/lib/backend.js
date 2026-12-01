@@ -31,6 +31,8 @@ export const api = {
     req('POST', '/auth/password', { currentPassword, newPassword }),
   // utilidades
   expandUrl: (u) => req('GET', '/expand-url?u=' + encodeURIComponent(u)),
+  // rede do PULSAR (municípios da Bahia + hospital de referência)
+  pulsar: () => req('GET', '/pulsar'),
   // casos
   listCases: () => req('GET', '/cases'),
   getCase: (id) => req('GET', `/cases/${id}`),

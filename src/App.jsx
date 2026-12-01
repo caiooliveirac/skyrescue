@@ -36,7 +36,7 @@ import { DecisionStrip, wxHora, TimePanel, WeatherPanel, LZPanel, AlertsPanel, G
 import {
   IconHeli, IconPlus, IconFolder, IconPrint, IconSettings, IconSearch, IconPin,
   IconTarget, IconZap, IconCopy, IconSave, IconDownload, IconHelipadH,
-  IconClock, IconCloud, IconAlert, IconRoute, IconX, IconUsers, IconLayers, IconAmbulance, IconChart, IconCheck, IconCalendar,
+  IconClock, IconCloud, IconAlert, IconRoute, IconX, IconUsers, IconLayers, IconAmbulance, IconChart, IconCheck, IconCalendar, IconPulse,
 } from './components/Icons.jsx'
 
 // Telas do caso. No celular (cabine) o app mostra UMA por vez, escolhida no
@@ -90,7 +90,7 @@ const go = (v) => { location.hash = v }
 // nome da faixa meteo no aviso de mudança
 const WX_NOME = { ok: 'favorável', warn: 'marginal', fail: 'desfavorável', unknown: 'sem dado' }
 
-export default function App({ user, onLogout, onRelogin }) {
+export default function App({ user, onLogout, onRelogin, onPulsar }) {
   const [cfg, setCfg] = useState(loadCfg)
   const [showCfg, setShowCfg] = useState(false)
   const [showSamus, setShowSamus] = useState(false)
@@ -1649,6 +1649,11 @@ export default function App({ user, onLogout, onRelogin }) {
             <IconCalendar size={14} /> <span className="tlabel">Escala</span>
           </button>
         )}
+        {onPulsar && (
+          <button className="tbtn pulsar" onClick={onPulsar} title="PULSAR (IAM com supra): tempo aéreo × terrestre até o hospital de referência">
+            <IconPulse size={15} /> <span className="tlabel">PULSAR</span>
+          </button>
+        )}
         <button className="tbtn" onClick={abrirImpressao} title="Imprimir o caso em PDF, escolhendo o que sai">
           <IconPrint size={14} /> <span className="tlabel">Imprimir</span>
         </button>
@@ -1744,6 +1749,13 @@ export default function App({ user, onLogout, onRelogin }) {
             <span className="t">Checklist</span>
             <span className="d">base GOA · diário</span>
           </button>
+          {onPulsar && (
+            <button className="tile pulsar" onClick={onPulsar}>
+              <IconPulse size={38} />
+              <span className="t">PULSAR</span>
+              <span className="d">IAM com supra · aéreo × terrestre</span>
+            </button>
+          )}
         </div>
       )}
 
