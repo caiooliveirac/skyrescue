@@ -22,12 +22,13 @@ import { computeMission, daylightCheck, combinedWeatherStatus } from '../lib/mis
 import { fmtMin, fmtKm, haversineKm } from '../lib/geo.js'
 import {
   indexar, buscarMunicipios, sedeMaisProxima, municipioPorNome, hospitalDaRede,
-  linhaDoTempo, marcasDoEixo, percursoPulsar,
+  linhaDoTempo, marcasDoEixo, percursoPulsar, rotaPronta, porDoSol,
 } from '../lib/pulsar.js'
 import PulsarMap from './PulsarMap.jsx'
 import { IconPulse, IconHeli, IconAmbulance, IconSearch, IconX, IconRoute } from './Icons.jsx'
 
-const CACHE = 'skyrescue_pulsar_rede_v1'
+// v2: a rede passou a trazer as estradas prontas e a versão
+const CACHE = 'skyrescue_pulsar_rede_v2'
 const lerCache = () => { try { return JSON.parse(localStorage.getItem(CACHE)) } catch (e) { return null } }
 const gravarCache = (r) => { try { localStorage.setItem(CACHE, JSON.stringify(r)) } catch (e) { /* ok */ } }
 
@@ -42,16 +43,22 @@ function tempoGrande(min) {
 const NIVEL = { ok: 'ok', warn: 'warn', fail: 'fail', unknown: 'none' }
 
 export default function Pulsar({ user, onClose }) {
-  const [cfg] = useState(loadCfg)
+  // Estrada sem o fator de trânsito da Config (1,25, calibrado para Salvador):
+  // no interior o OSRM puro bate com as tabelas dos mapas da SESAB (erro
+  // mediano 2,6% em 56 unidades; com 1,25 o terrestre saía ~27% mais longo).
+  // Rota do Google, quando houver, já traz o trânsito do momento.
+  const [cfg] = useState(() => { const c = loadCfg(); return { ...c, ground: { ...c.ground, trafficFactor: 1 } } })
   const base = cfg.base
   const gKey = cfg.map?.googleKey
 
   // ---------- rede do PULSAR ----------
   const [rede, setRede] = useState(lerCache)
   const [redeErr, setRedeErr] = useState(null)
+  // a cópia do aparelho abre na hora; o servidor só manda tudo de novo se a
+  // lista mudou (mesma versão → resposta de poucos bytes)
   useEffect(() => {
-    api.pulsar()
-      .then((r) => { setRede(r); gravarCache(r); setRedeErr(null) })
+    api.pulsar(lerCache()?.versao)
+      .then((r) => { if (r?.igual) return; setRede(r); gravarCache(r); setRedeErr(null) })
       .catch((e) => setRedeErr(e.message || String(e)))
   }, [])
   const municipios = rede?.municipios || []
@@ -135,33 +142,54 @@ export default function Pulsar({ user, onClose }) {
   }
 
   // ---------- rotas terrestres ----------
-  const [rotaHosp, setRotaHosp] = useState(null)
+  // Cidade da lista com o paciente na sede: estrada já calculada (e, para o
+  // transporte, o tempo oficial da tabela SESAB quando o mapa traz) — sai na
+  // hora, sem serviço de rota. Ponto marcado no mapa, hospital ou polo fora da
+  // lista: calcula ao vivo, como antes.
+  const rotaHospPronta = useMemo(() => {
+    if (!mun || ponto || !hospital) return null
+    const r = rotaPronta(rede?.rotas, `m:${mun.ibge}`, `h:${hospital.id}`)
+    const t = mun.sesab?.[hospital.id]
+    if (t) return { ...(r || { geo: null, traffic: false, pronta: true }), durMin: t.min, distKm: t.km, sesab: t }
+    return r
+  }, [rede, mun, ponto, hospital])
+  const rotaPoloPronta = useMemo(() => {
+    if (!mun || ponto || !polo || polo.ibge === mun.ibge) return null
+    return rotaPronta(rede?.rotas, `m:${polo.ibge}`, `m:${mun.ibge}`)
+  }, [rede, mun, ponto, polo])
+
+  const [rotaHospVivo, setRotaHospVivo] = useState(null)
   const [rotaHospErr, setRotaHospErr] = useState(null)
-  const [rotaPolo, setRotaPolo] = useState(null)
+  const [rotaPoloVivo, setRotaPoloVivo] = useState(null)
   const [rotaPoloErr, setRotaPoloErr] = useState(null)
   const seqHosp = useRef(0)
   const seqPolo = useRef(0)
   const [tentativa, setTentativa] = useState(0)
 
   useEffect(() => {
-    setRotaHosp(null); setRotaHospErr(null)
-    if (!scene || !hospital) return
-    const seq = ++seqHosp.current
+    seqHosp.current++
+    setRotaHospVivo(null); setRotaHospErr(null)
+    if (!scene || !hospital || rotaHospPronta) return
+    const seq = seqHosp.current
     groundRoute(scene, hospital, gKey)
-      .then((r) => seq === seqHosp.current && setRotaHosp(r))
+      .then((r) => seq === seqHosp.current && setRotaHospVivo(r))
       .catch((e) => seq === seqHosp.current && setRotaHospErr(e.message || String(e)))
-  }, [scene, hospital?.lat, hospital?.lon, gKey, tentativa]) // eslint-disable-line
+  }, [scene, hospital?.lat, hospital?.lon, gKey, tentativa, rotaHospPronta]) // eslint-disable-line
 
   useEffect(() => {
-    setRotaPolo(null); setRotaPoloErr(null)
-    if (!scene || !polo) return
+    seqPolo.current++
+    setRotaPoloVivo(null); setRotaPoloErr(null)
+    if (!scene || !polo || rotaPoloPronta) return
     // ambulância já está na cidade do paciente: sem estrada a percorrer
-    if (haversineKm(polo, scene) < 0.5) { setRotaPolo({ durMin: 0, distKm: 0, geo: null, traffic: true, local: true }); return }
-    const seq = ++seqPolo.current
+    if (haversineKm(polo, scene) < 0.5) { setRotaPoloVivo({ durMin: 0, distKm: 0, geo: null, traffic: true, local: true }); return }
+    const seq = seqPolo.current
     groundRoute(polo, scene, gKey)
-      .then((r) => seq === seqPolo.current && setRotaPolo(r))
+      .then((r) => seq === seqPolo.current && setRotaPoloVivo(r))
       .catch((e) => seq === seqPolo.current && setRotaPoloErr(e.message || String(e)))
-  }, [scene, polo?.ibge, gKey, tentativa]) // eslint-disable-line
+  }, [scene, polo?.ibge, gKey, tentativa, rotaPoloPronta]) // eslint-disable-line
+
+  const rotaHosp = rotaHospPronta || rotaHospVivo
+  const rotaPolo = rotaPoloPronta || rotaPoloVivo
 
   // ---------- meteorologia e luz do dia ----------
   const [wxScene, setWxScene] = useState(null)
@@ -203,7 +231,8 @@ export default function Pulsar({ user, onClose }) {
 
   const percurso = percursoPulsar(mission, cfg.aircraft)
   const daylight = daylightCheck({
-    sunsetISO: wxScene?.sunset || wxBase?.sunset,
+    // calculado no aparelho (bate com o Open-Meteo no minuto): sai na hora
+    sunsetISO: scene ? porDoSol(scene.lat, scene.lon, new Date(agora)).toISOString() : null,
     airTotalMin: mission?.missionEndMin ?? air,
     nightAllowed: cfg.ops.nightAllowed,
     marginMin: cfg.ops.sunsetMarginMin,
@@ -298,6 +327,19 @@ export default function Pulsar({ user, onClose }) {
     { k: 'transp', min: mission.ground.toHospMin, cls: 'move', t: `Estrada → ${hospital?.name || 'hospital'}` },
   ] : []
 
+  // de onde veio cada número da estrada, dito por extenso nas premissas
+  const fonteEstrada = (() => {
+    const partes = []
+    if (rotaHosp?.sesab) partes.push(`Transporte até o hospital: tempo e distância da tabela SESAB do mapa da Rede PULSAR (${rotaHosp.sesab.unidade}).`)
+    const pronta = [rotaPolo, rotaHosp].some((r) => r?.pronta && !r?.sesab)
+    if (pronta) partes.push(`Estrada pré-calculada (${rede?.meta?.rotas?.fonte || 'OSRM'}${rede?.meta?.rotas?.geradoEm ? `, ${rede.meta.rotas.geradoEm.split('-').reverse().join('/')}` : ''}).`)
+    if ([rotaPolo, rotaHosp].some((r) => r && !r.pronta && !r.local)) {
+      partes.push([rotaPolo, rotaHosp].some((r) => r?.traffic && !r.local) ? 'Estrada calculada agora pelo Google, com o trânsito do momento.' : 'Estrada calculada agora pelo OSRM.')
+    }
+    partes.push('Sem o fator de trânsito de Salvador: no interior o OSRM puro bate com as tabelas da SESAB (diferença mediana de 2,6%).')
+    return partes.join(' ')
+  })()
+
   const carregandoGnd = scene && hospital && polo && gnd == null && !rotaHospErr && !rotaPoloErr
 
   const placar = mun && hospital && (
@@ -381,12 +423,12 @@ export default function Pulsar({ user, onClose }) {
         <table className="legtable">
           <tbody>
             {segsAir.map((s) => <tr key={'a' + s.k}><td><IconHeli size={12} /> {s.t}</td><td>{fmtMin(s.min)}</td></tr>)}
-            {segsGnd.map((s) => <tr key={'g' + s.k}><td><IconAmbulance size={12} /> {s.t}{s.k === 'desl' && rotaPolo?.distKm != null ? ` · ${fmtKm(rotaPolo.distKm)}` : s.k === 'transp' && rotaHosp?.distKm != null ? ` · ${fmtKm(rotaHosp.distKm)}` : ''}</td><td>{fmtMin(s.min)}</td></tr>)}
+            {segsGnd.map((s) => <tr key={'g' + s.k}><td><IconAmbulance size={12} /> {s.t}{s.k === 'desl' && rotaPolo?.distKm != null ? ` · ${fmtKm(rotaPolo.distKm)}` : s.k === 'transp' && rotaHosp?.distKm != null ? ` · ${fmtKm(rotaHosp.distKm)}` : ''}{s.k === 'transp' && rotaHosp?.sesab ? ` · tabela SESAB (${rotaHosp.sesab.unidade})` : ''}</td><td>{fmtMin(s.min)}</td></tr>)}
           </tbody>
         </table>
         <div className="small" style={{ marginTop: 6 }}>
           Voo em linha reta × {cfg.aircraft.routeFactor} a {cfg.aircraft.cruiseKmh} km/h ({cfg.aircraft.model}), saindo de {base.name}.
-          Estrada {rotaHosp?.traffic ? 'pelo Google com trânsito de agora' : `pelo OSRM × ${cfg.ground.trafficFactor} (sem trânsito em tempo real)`}.
+          {fonteEstrada}
           Tempos fixos da Config: decolagem {cfg.times.acionamentoMin} min, embarque {cfg.times.embarqueMin} min, atendimento terrestre {cfg.times.cenaMin} min,
           {hospital?.heliponto ? ` desembarque ${cfg.times.desembarqueMin} min.` : ` pouso fora do hospital + transbordo ${cfg.times.transbordoMin} min (hospital sem heliponto).`}
         </div>

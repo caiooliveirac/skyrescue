@@ -3,61 +3,330 @@
   "fonte": "Mapas 'Rede PULSAR — Bahia 2026' (SESAB/COSIS-CGTICS) das regiões de saúde de Jacobina, Ribeira do Pombal, Alagoinhas (dois mapas), Irecê e Camaçari, e o slide 'Proposta acionamento GOA' (PULSAR Bahia), recebidos em 01/12/2026.",
   "atualizado": "2026-12-01",
   "hospitais": [
-    { "id": "vicentina-goulart", "nome": "Hospital Regional Vicentina Goulart", "municipio": "Jacobina",
-      "lat": -11.190199, "lon": -40.5163649, "heliponto": false },
-    { "id": "santa-tereza", "nome": "Hospital Geral Santa Tereza", "municipio": "Ribeira do Pombal",
-      "lat": -10.8369785, "lon": -38.5392782, "heliponto": false,
-      "obs": "No mapa da região a linha 0 da tabela diz 'Hospital Estadual do Litoral Norte', mas o título e as distâncias (0 km em Ribeira do Pombal, Cipó a 30,8 km) são do Santa Tereza." },
-    { "id": "dantas-biao", "nome": "Hospital Regional Dantas Bião", "municipio": "Alagoinhas",
-      "lat": -12.1382252, "lon": -38.4167256, "heliponto": false },
-    { "id": "litoral-norte", "nome": "Hospital Estadual do Litoral Norte", "municipio": "Alagoinhas",
-      "lat": -12.1745, "lon": -38.4138, "heliponto": false,
+    {
+      "id": "vicentina-goulart",
+      "nome": "Hospital Regional Vicentina Goulart",
+      "municipio": "Jacobina",
+      "lat": -11.190199,
+      "lon": -40.5163649,
+      "heliponto": false
+    },
+    {
+      "id": "santa-tereza",
+      "nome": "Hospital Geral Santa Tereza",
+      "municipio": "Ribeira do Pombal",
+      "lat": -10.8369785,
+      "lon": -38.5392782,
+      "heliponto": false,
+      "obs": "No mapa da região a linha 0 da tabela diz 'Hospital Estadual do Litoral Norte', mas o título e as distâncias (0 km em Ribeira do Pombal, Cipó a 30,8 km) são do Santa Tereza."
+    },
+    {
+      "id": "dantas-biao",
+      "nome": "Hospital Regional Dantas Bião",
+      "municipio": "Alagoinhas",
+      "lat": -12.1382252,
+      "lon": -38.4167256,
+      "heliponto": false
+    },
+    {
+      "id": "litoral-norte",
+      "nome": "Hospital Estadual do Litoral Norte",
+      "municipio": "Alagoinhas",
+      "lat": -12.1745,
+      "lon": -38.4138,
+      "heliponto": false,
       "nota": "Posição aproximada: BR-110, km 3, ao lado da UNEB.",
-      "obs": "Aberto em julho de 2026; ainda não está no OpenStreetMap. Conferir a posição exata." },
-    { "id": "mario-dourado", "nome": "Hospital Regional Dr. Mário Dourado Sobrinho", "municipio": "Irecê",
-      "lat": -11.3055431, "lon": -41.8547329, "heliponto": false },
-    { "id": "hg-camacari", "nome": "Hospital Geral de Camaçari", "municipio": "Camaçari",
-      "lat": -12.7031913, "lon": -38.3014254, "heliponto": false },
-    { "id": "jequie", "nome": "Referência PULSAR em Jequié (HGPV, a confirmar)", "municipio": "Jequié",
-      "lat": -13.854, "lon": -40.0791, "heliponto": false,
+      "obs": "Aberto em julho de 2026; ainda não está no OpenStreetMap. Conferir a posição exata."
+    },
+    {
+      "id": "mario-dourado",
+      "nome": "Hospital Regional Dr. Mário Dourado Sobrinho",
+      "municipio": "Irecê",
+      "lat": -11.3055431,
+      "lon": -41.8547329,
+      "heliponto": false
+    },
+    {
+      "id": "hg-camacari",
+      "nome": "Hospital Geral de Camaçari",
+      "municipio": "Camaçari",
+      "lat": -12.7031913,
+      "lon": -38.3014254,
+      "heliponto": false
+    },
+    {
+      "id": "jequie",
+      "nome": "Referência PULSAR em Jequié (HGPV, a confirmar)",
+      "municipio": "Jequié",
+      "lat": -13.854,
+      "lon": -40.0791,
+      "heliponto": false,
       "nota": "O slide não diz o hospital; posição do HGPV, a confirmar.",
-      "obs": "Hospital Geral Prado Valadares, Rua São Cristóvão, Centro — o hospital estadual de referência de Jequié. Confirmar se é ele a referência PULSAR e o nome a exibir." }
+      "obs": "Hospital Geral Prado Valadares, Rua São Cristóvão, Centro — o hospital estadual de referência de Jequié. Confirmar se é ele a referência PULSAR e o nome a exibir."
+    }
   ],
   "referencias": [
-    { "hospitais": ["vicentina-goulart"], "fonte": "Mapa Região de Saúde Jacobina",
-      "municipios": ["Umburanas", "Ourolândia", "Mirangaba", "Saúde", "Caldeirão Grande", "Caém", "Jacobina",
-        "Várzea Nova", "Morro do Chapéu", "Miguel Calmon", "Serrolândia", "Quixabeira", "Capim Grosso",
-        "São José do Jacuípe", "Várzea do Poço", "Várzea da Roça", "Mairi", "Piritiba", "Tapiramutá"] },
-    { "hospitais": ["santa-tereza"], "fonte": "Mapa Região de Saúde Ribeira do Pombal",
-      "municipios": ["Novo Triunfo", "Antas", "Sítio do Quinto", "Coronel João Sá", "Cícero Dantas", "Banzaê",
-        "Fátima", "Adustina", "Paripiranga", "Heliópolis", "Ribeira do Pombal", "Tucano", "Ribeira do Amparo",
-        "Cipó", "Nova Soure", "Olindina"] },
-    { "hospitais": ["dantas-biao", "litoral-norte"], "fonte": "Mapas Região de Saúde Alagoinhas (Dantas Bião e Litoral Norte)",
-      "municipios": ["Itapicuru", "Sátiro Dias", "Crisópolis", "Rio Real", "Jandaíra", "Acajutiba", "Aporá",
-        "Inhambupe", "Esplanada", "Cardeal da Silva", "Entre Rios", "Ouriçangas", "Aramari", "Pedrão",
-        "Alagoinhas", "Araçás", "Catu", "Itanagra"] },
-    { "hospitais": ["mario-dourado"], "fonte": "Mapa Região de Saúde Irecê",
-      "municipios": ["Xique-Xique", "Itaguaçu da Bahia", "Gentio do Ouro", "Central", "Jussara", "São Gabriel",
-        "João Dourado", "Irecê", "Presidente Dutra", "Uibaí", "América Dourada", "Ibipeba", "Ibititá", "Lapão",
-        "Canarana", "Cafarnaum", "Barra do Mendes", "Barro Alto", "Mulungu do Morro"] },
-    { "hospitais": ["hg-camacari"], "fonte": "Mapa Região de Saúde Camaçari",
-      "municipios": ["Conde", "Pojuca", "Mata de São João", "Dias d'Ávila", "Camaçari", "Simões Filho"] },
-    { "hospitais": ["jequie"], "fonte": "Slide 'Proposta acionamento GOA' — só os municípios citados; o resto da região de Jequié não veio",
-      "municipios": ["Brejões", "Iramaia", "Nova Itarana", "Planaltino", "Boa Nova", "Cravolândia", "Santa Inês"] }
+    {
+      "hospitais": [
+        "vicentina-goulart"
+      ],
+      "fonte": "Mapa Região de Saúde Jacobina",
+      "municipios": [
+        "Umburanas",
+        "Ourolândia",
+        "Mirangaba",
+        "Saúde",
+        "Caldeirão Grande",
+        "Caém",
+        "Jacobina",
+        "Várzea Nova",
+        "Morro do Chapéu",
+        "Miguel Calmon",
+        "Serrolândia",
+        "Quixabeira",
+        "Capim Grosso",
+        "São José do Jacuípe",
+        "Várzea do Poço",
+        "Várzea da Roça",
+        "Mairi",
+        "Piritiba",
+        "Tapiramutá"
+      ]
+    },
+    {
+      "hospitais": [
+        "santa-tereza"
+      ],
+      "fonte": "Mapa Região de Saúde Ribeira do Pombal",
+      "municipios": [
+        "Novo Triunfo",
+        "Antas",
+        "Sítio do Quinto",
+        "Coronel João Sá",
+        "Cícero Dantas",
+        "Banzaê",
+        "Fátima",
+        "Adustina",
+        "Paripiranga",
+        "Heliópolis",
+        "Ribeira do Pombal",
+        "Tucano",
+        "Ribeira do Amparo",
+        "Cipó",
+        "Nova Soure",
+        "Olindina"
+      ]
+    },
+    {
+      "hospitais": [
+        "dantas-biao",
+        "litoral-norte"
+      ],
+      "fonte": "Mapas Região de Saúde Alagoinhas (Dantas Bião e Litoral Norte)",
+      "municipios": [
+        "Itapicuru",
+        "Sátiro Dias",
+        "Crisópolis",
+        "Rio Real",
+        "Jandaíra",
+        "Acajutiba",
+        "Aporá",
+        "Inhambupe",
+        "Esplanada",
+        "Cardeal da Silva",
+        "Entre Rios",
+        "Ouriçangas",
+        "Aramari",
+        "Pedrão",
+        "Alagoinhas",
+        "Araçás",
+        "Catu",
+        "Itanagra"
+      ]
+    },
+    {
+      "hospitais": [
+        "mario-dourado"
+      ],
+      "fonte": "Mapa Região de Saúde Irecê",
+      "municipios": [
+        "Xique-Xique",
+        "Itaguaçu da Bahia",
+        "Gentio do Ouro",
+        "Central",
+        "Jussara",
+        "São Gabriel",
+        "João Dourado",
+        "Irecê",
+        "Presidente Dutra",
+        "Uibaí",
+        "América Dourada",
+        "Ibipeba",
+        "Ibititá",
+        "Lapão",
+        "Canarana",
+        "Cafarnaum",
+        "Barra do Mendes",
+        "Barro Alto",
+        "Mulungu do Morro"
+      ]
+    },
+    {
+      "hospitais": [
+        "hg-camacari"
+      ],
+      "fonte": "Mapa Região de Saúde Camaçari",
+      "municipios": [
+        "Conde",
+        "Pojuca",
+        "Mata de São João",
+        "Dias d'Ávila",
+        "Camaçari",
+        "Simões Filho"
+      ]
+    },
+    {
+      "hospitais": [
+        "jequie"
+      ],
+      "fonte": "Slide 'Proposta acionamento GOA' — só os municípios citados; o resto da região de Jequié não veio",
+      "municipios": [
+        "Brejões",
+        "Iramaia",
+        "Nova Itarana",
+        "Planaltino",
+        "Boa Nova",
+        "Cravolândia",
+        "Santa Inês"
+      ]
+    }
   ],
   "polos": {},
   "propostaGoa": {
     "titulo": "Proposta de acionamento do GOA (PULSAR Bahia)",
     "regras": [
-      { "caso": "AVC estável", "texto": "considerar prioritariamente transporte terrestre se a unidade dispuser de ambulância própria (na impossibilidade, considerar o transporte aéreo)." },
-      { "caso": "AVC instável / IAM", "texto": "considerar transporte terrestre se a unidade dispuser de ambulância própria e médico disponível para tripular (na impossibilidade, considerar o transporte aéreo)." }
+      {
+        "caso": "AVC estável",
+        "texto": "considerar prioritariamente transporte terrestre se a unidade dispuser de ambulância própria (na impossibilidade, considerar o transporte aéreo)."
+      },
+      {
+        "caso": "AVC instável / IAM",
+        "texto": "considerar transporte terrestre se a unidade dispuser de ambulância própria e médico disponível para tripular (na impossibilidade, considerar o transporte aéreo)."
+      }
     ],
-    "municipios": ["Brejões", "Iramaia", "Nova Itarana", "Planaltino", "Boa Nova", "Cravolândia", "Santa Inês",
+    "municipios": [
+      "Brejões",
+      "Iramaia",
+      "Nova Itarana",
+      "Planaltino",
+      "Boa Nova",
+      "Cravolândia",
+      "Santa Inês",
       "Mairi",
-      "Rio Real", "Jandaíra", "Crisópolis", "Itapicuru", "Acajutiba", "Esplanada",
-      "Coronel João Sá", "Sítio do Quinto", "Adustina", "Novo Triunfo", "Olindina"],
-    "acima300": ["Iramaia", "Planaltino", "Boa Nova", "Coronel João Sá", "Sítio do Quinto", "Adustina", "Novo Triunfo"],
-    "unidade": { "Rio Real": "hospital", "Esplanada": "UPA" },
+      "Rio Real",
+      "Jandaíra",
+      "Crisópolis",
+      "Itapicuru",
+      "Acajutiba",
+      "Esplanada",
+      "Coronel João Sá",
+      "Sítio do Quinto",
+      "Adustina",
+      "Novo Triunfo",
+      "Olindina"
+    ],
+    "acima300": [
+      "Iramaia",
+      "Planaltino",
+      "Boa Nova",
+      "Coronel João Sá",
+      "Sítio do Quinto",
+      "Adustina",
+      "Novo Triunfo"
+    ],
+    "unidade": {
+      "Rio Real": "hospital",
+      "Esplanada": "UPA"
+    },
     "nota300": "unidades em que o percurso total ultrapassa 300 km"
+  },
+  "tabelaSesab": {
+    "_leia": "Tabelas dos mapas da Rede PULSAR (SESAB/COSIS 2026): distância e tempo oficiais da unidade solicitante até a referência. Um registro por município e hospital: a unidade principal (hospital quando há; a UPA quando é a única ou fica no polo). Município da unidade lido pela posição no mapa e pelo nome. A tela usa este tempo no transporte quando o paciente está na sede; sem registro, vale a estrada pré-calculada.",
+    "linhas": [
+      { "municipio": "Mirangaba", "hospital": "vicentina-goulart", "unidade": "Hospital de Mirangaba", "km": 32.43, "min": 33 },
+      { "municipio": "Saúde", "hospital": "vicentina-goulart", "unidade": "Hospital Municipal Nossa Senhora da Saúde", "km": 45.09, "min": 43 },
+      { "municipio": "Capim Grosso", "hospital": "vicentina-goulart", "unidade": "Hospital de Capim Grosso", "km": 62.94, "min": 59 },
+      { "municipio": "Umburanas", "hospital": "vicentina-goulart", "unidade": "Pronto Socorro de Umburanas", "km": 107.71, "min": 109 },
+      { "municipio": "Ourolândia", "hospital": "vicentina-goulart", "unidade": "Hospital Municipal de Ourolândia Janaelson da Silva A. Costa", "km": 70.48, "min": 71 },
+      { "municipio": "Mairi", "hospital": "vicentina-goulart", "unidade": "Hospital Deputado Luís Eduardo Magalhães", "km": 101, "min": 109 },
+      { "municipio": "Tapiramutá", "hospital": "vicentina-goulart", "unidade": "Hospital Municipal Dr. José Nery", "km": 99.28, "min": 96 },
+      { "municipio": "Piritiba", "hospital": "vicentina-goulart", "unidade": "Hospital Municipal Dr. Carlos Ayres de Almeida", "km": 75.51, "min": 71 },
+      { "municipio": "Várzea da Roça", "hospital": "vicentina-goulart", "unidade": "Hospital Municipal João Sales Rios", "km": 95.36, "min": 89 },
+      { "municipio": "Morro do Chapéu", "hospital": "vicentina-goulart", "unidade": "Hospital Maternidade São Vicente de Paulo", "km": 108.06, "min": 111 },
+      { "municipio": "Várzea Nova", "hospital": "vicentina-goulart", "unidade": "Hospital Padre Alfredo Haasler", "km": 63.71, "min": 68 },
+      { "municipio": "Miguel Calmon", "hospital": "vicentina-goulart", "unidade": "Hospital Português Hospital Padre Paulo Felber", "km": 36.94, "min": 35 },
+      { "municipio": "Serrolândia", "hospital": "vicentina-goulart", "unidade": "Hospital Jonas Ferreira da Silva", "km": 47.34, "min": 51 },
+      { "municipio": "Várzea do Poço", "hospital": "vicentina-goulart", "unidade": "Hospital Municipal Rivorge Gonçalves Lima", "km": 59.36, "min": 65 },
+      { "municipio": "Caldeirão Grande", "hospital": "vicentina-goulart", "unidade": "Hospital e Maternidade João Durval Carneiro", "km": 39.53, "min": 50 },
+      { "municipio": "Caém", "hospital": "vicentina-goulart", "unidade": "Hospital Municipal Dra. Josefa Monteiro", "km": 27.98, "min": 28 },
+      { "municipio": "Jacobina", "hospital": "vicentina-goulart", "unidade": "UPA Josefa Maia da Silva", "km": 3.76, "min": 4 },
+      { "municipio": "Cipó", "hospital": "santa-tereza", "unidade": "Hospital Municipal de Cipó", "km": 30.79, "min": 32 },
+      { "municipio": "Ribeira do Amparo", "hospital": "santa-tereza", "unidade": "Centro de Saúde Nossa Senhora da Conceição", "km": 39.27, "min": 43 },
+      { "municipio": "Nova Soure", "hospital": "santa-tereza", "unidade": "UPA Maria Jovita do Nascimento", "km": 52.1, "min": 50 },
+      { "municipio": "Fátima", "hospital": "santa-tereza", "unidade": "Hospital Nossa Senhora de Lourdes", "km": 59.55, "min": 58 },
+      { "municipio": "Antas", "hospital": "santa-tereza", "unidade": "Hospital Santa Maria", "km": 59.3, "min": 58 },
+      { "municipio": "Olindina", "hospital": "santa-tereza", "unidade": "Hospital Municipal Maria Socorro Narciso Coelho", "km": 68.46, "min": 70 },
+      { "municipio": "Novo Triunfo", "hospital": "santa-tereza", "unidade": "USF Dr. Otto Alencar", "km": 70.72, "min": 72 },
+      { "municipio": "Sítio do Quinto", "hospital": "santa-tereza", "unidade": "Unidade Mista Hospitalar Maria dos Santos Almeida", "km": 81.83, "min": 80 },
+      { "municipio": "Adustina", "hospital": "santa-tereza", "unidade": "Hospital Municipal Ismael Dias Trindade", "km": 95.64, "min": 90 },
+      { "municipio": "Paripiranga", "hospital": "santa-tereza", "unidade": "UPA José Abílio", "km": 117.48, "min": 138 },
+      { "municipio": "Catu", "hospital": "dantas-biao", "unidade": "Hospital de Catu Santa Casa da Bahia", "km": 30.15, "min": 29 },
+      { "municipio": "Ouriçangas", "hospital": "dantas-biao", "unidade": "Hospital Municipal Nair Nogueira Gomes", "km": 31.87, "min": 31 },
+      { "municipio": "Pedrão", "hospital": "dantas-biao", "unidade": "Centro Municipal de Saúde de Pedrão", "km": 31.77, "min": 32 },
+      { "municipio": "Inhambupe", "hospital": "dantas-biao", "unidade": "Hospital Antônio Carlos Magalhães", "km": 45.93, "min": 44 },
+      { "municipio": "Entre Rios", "hospital": "dantas-biao", "unidade": "Hospital Municipal PRF Edgard Santos", "km": 46.96, "min": 38 },
+      { "municipio": "Itanagra", "hospital": "dantas-biao", "unidade": "Unidade Mista de Saúde Rubens Sarmento Cardim", "km": 50.32, "min": 50 },
+      { "municipio": "Esplanada", "hospital": "dantas-biao", "unidade": "Hospital São Francisco e São Vicente", "km": 70.95, "min": 56 },
+      { "municipio": "Sátiro Dias", "hospital": "dantas-biao", "unidade": "Hospital Municipal de Sátiro Dias", "km": 98.97, "min": 100 },
+      { "municipio": "Rio Real", "hospital": "dantas-biao", "unidade": "UPA 24h Ana Leopoldina dos Santos", "km": 110.07, "min": 86 },
+      { "municipio": "Itapicuru", "hospital": "dantas-biao", "unidade": "Hospital Municipal Ribeiro Cruz", "km": 110.27, "min": 106 },
+      { "municipio": "Jandaíra", "hospital": "dantas-biao", "unidade": "Unidade Mista Maria do Carmo dos Santos", "km": 110.84, "min": 89 },
+      { "municipio": "Crisópolis", "hospital": "dantas-biao", "unidade": "Hospital Bom Jesus", "km": 116.22, "min": 97 },
+      { "municipio": "Catu", "hospital": "litoral-norte", "unidade": "Hospital de Catu Santa Casa da Bahia", "km": 24.91, "min": 24 },
+      { "municipio": "Pedrão", "hospital": "litoral-norte", "unidade": "Centro Municipal de Saúde de Pedrão", "km": 33.47, "min": 31 },
+      { "municipio": "Ouriçangas", "hospital": "litoral-norte", "unidade": "Hospital Municipal Nair Nogueira Gomes", "km": 36.4, "min": 35 },
+      { "municipio": "Inhambupe", "hospital": "litoral-norte", "unidade": "Hospital Antônio Carlos Magalhães", "km": 50.51, "min": 47 },
+      { "municipio": "Entre Rios", "hospital": "litoral-norte", "unidade": "Hospital Municipal PRF Edgard Santos", "km": 51.54, "min": 42 },
+      { "municipio": "Itanagra", "hospital": "litoral-norte", "unidade": "Unidade Mista de Saúde Rubens Sarmento Cardim", "km": 52.54, "min": 50 },
+      { "municipio": "Esplanada", "hospital": "litoral-norte", "unidade": "Hospital São Francisco e São Vicente", "km": 75.54, "min": 59 },
+      { "municipio": "Sátiro Dias", "hospital": "litoral-norte", "unidade": "Hospital Municipal de Sátiro Dias", "km": 103.56, "min": 104 },
+      { "municipio": "Rio Real", "hospital": "litoral-norte", "unidade": "UPA 24h Ana Leopoldina dos Santos", "km": 114.66, "min": 90 },
+      { "municipio": "Itapicuru", "hospital": "litoral-norte", "unidade": "Hospital Municipal Ribeiro Cruz", "km": 114.85, "min": 109 },
+      { "municipio": "Jandaíra", "hospital": "litoral-norte", "unidade": "Unidade Mista Maria do Carmo dos Santos", "km": 115.43, "min": 92 },
+      { "municipio": "Crisópolis", "hospital": "litoral-norte", "unidade": "Hospital Bom Jesus", "km": 120.81, "min": 100 },
+      { "municipio": "Irecê", "hospital": "mario-dourado", "unidade": "UPA 24 Horas Rosa Maria Oliveira Bastos", "km": 0.98, "min": 2 },
+      { "municipio": "São Gabriel", "hospital": "mario-dourado", "unidade": "Hospital Municipal de São Gabriel", "km": 11.69, "min": 14 },
+      { "municipio": "Presidente Dutra", "hospital": "mario-dourado", "unidade": "Hospital Municipal de Presidente Dutra", "km": 19.34, "min": 21 },
+      { "municipio": "João Dourado", "hospital": "mario-dourado", "unidade": "Hospital Geral Dr. Benedito Ney", "km": 25.12, "min": 26 },
+      { "municipio": "Ibititá", "hospital": "mario-dourado", "unidade": "Hospital Municipal Urbano Macedo", "km": 30.12, "min": 29 },
+      { "municipio": "Jussara", "hospital": "mario-dourado", "unidade": "Hospital Municipal Nossa Senhora de Lourdes", "km": 35.21, "min": 39 },
+      { "municipio": "Uibaí", "hospital": "mario-dourado", "unidade": "Hospital Municipal João Ferreira de Souza", "km": 35.27, "min": 38 },
+      { "municipio": "Central", "hospital": "mario-dourado", "unidade": "Hospital Municipal de Central", "km": 35.87, "min": 35 },
+      { "municipio": "Ibipeba", "hospital": "mario-dourado", "unidade": "Hospital Municipal de Ibipeba", "km": 42.8, "min": 41 },
+      { "municipio": "Canarana", "hospital": "mario-dourado", "unidade": "Unidade Mista de Saúde de Canarana", "km": 45.25, "min": 43 },
+      { "municipio": "América Dourada", "hospital": "mario-dourado", "unidade": "Hospital Municipal Lourival Bispo do Rosário", "km": 53.16, "min": 51 },
+      { "municipio": "Barra do Mendes", "hospital": "mario-dourado", "unidade": "Hospital Municipal Dr. Manoel Novaes", "km": 61.43, "min": 58 },
+      { "municipio": "Barro Alto", "hospital": "mario-dourado", "unidade": "Medclin Centro de Especialidades Médicas", "km": 63.88, "min": 60 },
+      { "municipio": "Itaguaçu da Bahia", "hospital": "mario-dourado", "unidade": "Hospital Municipal Amélia Carvalho", "km": 73.21, "min": 71 },
+      { "municipio": "Mulungu do Morro", "hospital": "mario-dourado", "unidade": "Hospital Municipal do Povo", "km": 85.14, "min": 82 },
+      { "municipio": "Cafarnaum", "hospital": "mario-dourado", "unidade": "Hospital Municipal Mãe Olímpia", "km": 87.28, "min": 84 },
+      { "municipio": "Xique-Xique", "hospital": "mario-dourado", "unidade": "Hospital Julieta Viana", "km": 113.25, "min": 108 },
+      { "municipio": "Gentio do Ouro", "hospital": "mario-dourado", "unidade": "Hospital Municipal Getúlio Reginaldo Cunha", "km": 116.27, "min": 123 },
+      { "municipio": "Dias d'Ávila", "hospital": "hg-camacari", "unidade": "Hospital Municipal Dilton Bispo de Santana", "km": 14.03, "min": 18 },
+      { "municipio": "Mata de São João", "hospital": "hg-camacari", "unidade": "Hospital Municipal Dr. Eurico Goulart de Freitas", "km": 23.8, "min": 28 },
+      { "municipio": "Simões Filho", "hospital": "hg-camacari", "unidade": "Hospital Municipal de Simões Filho", "km": 25.38, "min": 28 },
+      { "municipio": "Pojuca", "hospital": "hg-camacari", "unidade": "Hospital Municipal Dr. Carlito Silva", "km": 40.31, "min": 41 },
+      { "municipio": "Conde", "hospital": "hg-camacari", "unidade": "Hospital Dr. Givaldo Fontes Costa", "km": 147.32, "min": 119 }
+    ]
   }
 }

@@ -84,7 +84,14 @@ export default function PulsarMap({ base, scene, hospital, polo, rotaPolo, rotaH
     mapRef.current = m
     // o mapa nasce dentro de uma tela que ainda está montando: confere o tamanho
     const t = setTimeout(() => m.invalidateSize(), 120)
-    return () => { clearTimeout(t); clearTimeout(volta); m.remove() }
+    return () => {
+      clearTimeout(t); clearTimeout(volta)
+      // fechar a tela no meio do zoom animado: o Leaflet deixa um setTimeout de
+      // 250 ms (_onZoomTransitionEnd) que mexeria no mapa já removido e
+      // estoura "_leaflet_pos". Marcar o zoom como encerrado faz ele sair cedo.
+      m._animatingZoom = false
+      m.remove()
+    }
   }, [])
 
   // desenho estático: pontos, caminhos e o tempo de cada um

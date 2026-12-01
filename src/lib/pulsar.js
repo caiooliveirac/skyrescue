@@ -143,3 +143,100 @@ export function percursoPulsar(mission, aircraft, marcaKm = MARCA_PROPOSTA_KM) {
   const status = idaKm > limite ? 'fail' : idaKm > marcaKm ? 'warn' : 'ok'
   return { status, idaKm, totalKm, limite, marcaKm, reabastecer: totalKm > limite && idaKm <= limite }
 }
+
+// ---------- estradas pré-calculadas ----------
+// As cidades da lista do PULSAR têm a estrada já calculada (scripts/pulsar-rotas.js
+// → server/db/pulsar-rotas.json → GET /api/pulsar): tempo, distância e o traçado
+// simplificado. A tela usa direto, sem chamar serviço de rota.
+// Chave: "m:<ibge>>m:<ibge>" (polo → município) e "m:<ibge>>h:<id>" (município → hospital).
+export const chaveRota = (de, para) => `${de}>${para}`
+
+// polilinha codificada (formato Google/OSRM, precisão 5) <-> [[lat, lon], ...]
+export function decodificarPolilinha(str) {
+  const pts = []
+  let lat = 0, lon = 0, i = 0
+  while (i < (str || '').length) {
+    for (const qual of [0, 1]) {
+      let shift = 0, result = 0, byte
+      do {
+        byte = str.charCodeAt(i++) - 63
+        result |= (byte & 0x1f) << shift
+        shift += 5
+      } while (byte >= 0x20)
+      const delta = result & 1 ? ~(result >> 1) : result >> 1
+      if (qual === 0) lat += delta
+      else lon += delta
+    }
+    pts.push([lat / 1e5, lon / 1e5])
+  }
+  return pts
+}
+
+export function codificarPolilinha(pts) {
+  let out = ''
+  let pLat = 0, pLon = 0
+  const enc = (v) => {
+    let n = v < 0 ? ~(v << 1) : v << 1
+    let s = ''
+    while (n >= 0x20) { s += String.fromCharCode((0x20 | (n & 0x1f)) + 63); n >>= 5 }
+    return s + String.fromCharCode(n + 63)
+  }
+  for (const [la, lo] of pts) {
+    const a = Math.round(la * 1e5), b = Math.round(lo * 1e5)
+    out += enc(a - pLat) + enc(b - pLon)
+    pLat = a; pLon = b
+  }
+  return out
+}
+
+// Douglas-Peucker em metros (projeção local) — o traçado de uma estrada de
+// 100 km cai de milhares de pontos para algumas dezenas, sem mudar o desenho
+// na escala do mapa do PULSAR
+export function simplificar(pts, tolM = 60) {
+  if (!pts || pts.length < 3) return pts || []
+  const lat0 = pts[0][0] * Math.PI / 180
+  const kx = 111320 * Math.cos(lat0), ky = 110540
+  const xy = pts.map(([la, lo]) => [lo * kx, la * ky])
+  const manter = new Uint8Array(pts.length)
+  manter[0] = manter[pts.length - 1] = 1
+  const pilha = [[0, pts.length - 1]]
+  while (pilha.length) {
+    const [a, b] = pilha.pop()
+    const [ax, ay] = xy[a], [bx, by] = xy[b]
+    const dx = bx - ax, dy = by - ay
+    const len = Math.hypot(dx, dy) || 1
+    let dMax = -1, iMax = -1
+    for (let i = a + 1; i < b; i++) {
+      const d = Math.abs((xy[i][0] - ax) * dy - (xy[i][1] - ay) * dx) / len
+      if (d > dMax) { dMax = d; iMax = i }
+    }
+    if (dMax > tolM) { manter[iMax] = 1; pilha.push([a, iMax], [iMax, b]) }
+  }
+  return pts.filter((_, i) => manter[i])
+}
+
+// rota pronta no formato de groundRoute() (lib/api.js); null = calcular ao vivo
+export function rotaPronta(rotas, de, para) {
+  const r = rotas?.[chaveRota(de, para)]
+  if (!r) return null
+  return { durMin: r.min, distKm: r.km, geo: r.geo ? decodificarPolilinha(r.geo) : null, traffic: false, pronta: true }
+}
+
+// ---------- pôr do sol no aparelho ----------
+// Algoritmo da NOAA (erro de ~1 min nestas latitudes): a luz do dia sai na
+// hora, sem esperar a meteorologia. `data` = qualquer instante do dia de
+// Salvador (UTC−3) em questão. Devolve um Date.
+export function porDoSol(lat, lon, data = new Date()) {
+  const r = Math.PI / 180
+  const local = new Date(data.getTime() - 3 * 3600_000) // dia civil em Salvador
+  const y = local.getUTCFullYear(), m = local.getUTCMonth(), d = local.getUTCDate()
+  const n = Math.round((Date.UTC(y, m, d) - Date.UTC(y, 0, 0)) / 864e5)
+  const g = (2 * Math.PI / 365) * (n - 1)
+  const eqt = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g))
+  const dec = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) +
+    0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g)
+  const cosH = Math.cos(90.833 * r) / (Math.cos(lat * r) * Math.cos(dec)) - Math.tan(lat * r) * Math.tan(dec)
+  const ha = Math.acos(Math.max(-1, Math.min(1, cosH))) / r
+  const minUtc = 720 - 4 * (lon - ha) - eqt
+  return new Date(Date.UTC(y, m, d) + minUtc * 60_000)
+}

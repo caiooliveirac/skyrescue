@@ -32,7 +32,8 @@ export const api = {
   // utilidades
   expandUrl: (u) => req('GET', '/expand-url?u=' + encodeURIComponent(u)),
   // rede do PULSAR (municípios da Bahia + hospital de referência)
-  pulsar: () => req('GET', '/pulsar'),
+  // v = versão já guardada no aparelho: sem mudança, volta só { igual: true }
+  pulsar: (v) => req('GET', '/pulsar' + (v ? '?v=' + encodeURIComponent(v) : '')),
   // casos
   listCases: () => req('GET', '/cases'),
   getCase: (id) => req('GET', `/cases/${id}`),

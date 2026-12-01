@@ -421,6 +421,19 @@ ALTER TABLE pulsar_municipio ADD COLUMN IF NOT EXISTS hospitais     TEXT[]  NOT 
 ALTER TABLE pulsar_municipio ADD COLUMN IF NOT EXISTS goa_proposta  BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE pulsar_municipio ADD COLUMN IF NOT EXISTS goa_acima_300 BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE pulsar_municipio ADD COLUMN IF NOT EXISTS goa_unidade   TEXT;
+-- tabela oficial do mapa SESAB: { hospital_id: { unidade, km, min } } da unidade do município
+ALTER TABLE pulsar_municipio ADD COLUMN IF NOT EXISTS sesab         JSONB;
+
+-- estradas pré-calculadas das cidades da lista (scripts/pulsar-rotas.js →
+-- db/pulsar-rotas.json): a tela do PULSAR não chama serviço de rota para elas.
+-- chave "m:<ibge>>m:<ibge>" (polo → município) ou "m:<ibge>>h:<id>" (→ hospital)
+CREATE TABLE IF NOT EXISTS pulsar_rota (
+  chave      TEXT PRIMARY KEY,
+  min        REAL NOT NULL,                 -- duração OSRM, sem trânsito
+  km         REAL NOT NULL,
+  geo        TEXT,                          -- traçado simplificado (polilinha precisão 5)
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 
 -- textos da lista (fonte, data, regras da proposta do GOA), uma linha por chave
 CREATE TABLE IF NOT EXISTS pulsar_meta (

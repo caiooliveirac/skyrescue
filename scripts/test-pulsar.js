@@ -6,13 +6,14 @@
 // hospitais) — e o deploy não sai.
 import assert from 'node:assert/strict'
 import { lerArquivos, montarReferencias, resolverPolos, normalizar as normServ } from '../server/src/pulsar.js'
-import { normalizar, indexar, buscarMunicipios, sedeMaisProxima, municipioPorNome, hospitalDaRede, linhaDoTempo, posicaoEm, marcasDoEixo, percursoPulsar } from '../src/lib/pulsar.js'
+import { normalizar, indexar, buscarMunicipios, sedeMaisProxima, municipioPorNome, hospitalDaRede, linhaDoTempo, posicaoEm, marcasDoEixo, percursoPulsar,
+  chaveRota, codificarPolilinha, decodificarPolilinha, simplificar, rotaPronta, porDoSol } from '../src/lib/pulsar.js'
 import { computeMission } from '../src/lib/mission.js'
 import { haversineKm } from '../src/lib/geo.js'
 
 let ok = 0
 const t = (nome, fn) => { fn(); ok++; console.log('ok -', nome) }
-const { municipios, referencias } = lerArquivos()
+const { municipios, referencias, rotas, versao } = lerArquivos()
 // a API devolve populacao (coluna); o arquivo usa pop
 const comoApi = municipios.map((m) => ({ ...m, populacao: m.pop, hospital_id: null, polo_ibge: null }))
 
@@ -219,6 +220,76 @@ t('percurso: a conta do slide (base → unidade → hospital, sem volta) bate co
   assert.equal(longe.status, 'fail')
   const perto = percursoPulsar({ dOut: 150, dSH: 80, missionKm: 460 }, aircraft)
   assert.deepEqual([perto.status, perto.reabastecer], ['ok', true])
+})
+
+t('estradas prontas: toda cidade da lista tem as suas, com os pontos de hoje (senão: node scripts/pulsar-rotas.js)', () => {
+  assert.ok(rotas?.rotas, 'falta server/db/pulsar-rotas.json')
+  const r = montarReferencias(municipios, referencias)
+  const hosp = new Map(r.hospitais.map((h) => [h.id, h]))
+  const polos = new Map(resolverPolos(comoApi).map((m) => [m.ibge, m.polo_ibge]))
+  const perto = (a, b) => Math.abs(a[0] - b[0]) < 1e-6 && Math.abs(a[1] - b[1]) < 1e-6
+  let n = 0
+  for (const l of r.linhas.filter((x) => x.hospitais.length)) {
+    const m = municipios.find((x) => x.ibge === l.ibge)
+    const pares = l.hospitais.map((id) => [`m:${m.ibge}`, `h:${id}`, [m.lat, m.lon], [hosp.get(id).lat, hosp.get(id).lon]])
+    const pIbge = polos.get(m.ibge)
+    if (pIbge !== m.ibge) { const p = municipios.find((x) => x.ibge === pIbge); pares.push([`m:${p.ibge}`, `m:${m.ibge}`, [p.lat, p.lon], [m.lat, m.lon]]) }
+    for (const [de, para, a, b] of pares) {
+      const e = rotas.rotas[chaveRota(de, para)]
+      assert.ok(e, `sem estrada pronta ${m.nome}: ${de} → ${para}`)
+      assert.ok(perto(e.de, a) && perto(e.para, b), `estrada ${de} → ${para} calculada com outro ponto (rode o script de novo)`)
+      assert.ok(e.min > 0 && e.km > 0)
+      const g = decodificarPolilinha(e.geo)
+      assert.ok(g.length >= 2)
+      // o OSRM encaixa o ponto na estrada mais próxima: começo e fim a poucos km
+      assert.ok(haversineKm({ lat: g[0][0], lon: g[0][1] }, { lat: a[0], lon: a[1] }) < 5, `${de}: traçado começa longe`)
+      assert.ok(haversineKm({ lat: g.at(-1)[0], lon: g.at(-1)[1] }, { lat: b[0], lon: b[1] }) < 5, `${para}: traçado termina longe`)
+      n++
+    }
+  }
+  assert.ok(n > 150, `${n} estradas`)
+  const pr = rotaPronta(rotas.rotas, `m:${municipios.find((x) => x.nome === 'Mairi').ibge}`, 'h:vicentina-goulart')
+  assert.ok(pr.pronta && pr.durMin > 60 && pr.geo.length > 2)
+  assert.equal(rotaPronta(rotas.rotas, 'm:1', 'h:x'), null)
+  assert.match(versao, /^[0-9a-f]{12}$/)
+})
+
+t('estradas prontas conferidas com as tabelas SESAB dos mapas (sem fator de trânsito)', () => {
+  const r = montarReferencias(municipios, referencias)
+  const erros = []
+  for (const l of r.linhas) {
+    for (const [h, t] of Object.entries(l.sesab || {})) {
+      if (t.km < 5) continue // unidade no próprio polo: minutos de cidade, fora da conta
+      const e = rotas.rotas[chaveRota(`m:${l.ibge}`, `h:${h}`)]
+      erros.push(Math.abs(e.min - t.min) / t.min)
+    }
+  }
+  erros.sort((a, b) => a - b)
+  const mediana = erros[Math.floor(erros.length / 2)]
+  const ate15 = erros.filter((e) => e <= 0.15).length / erros.length
+  assert.ok(erros.length >= 60, `${erros.length} comparações`)
+  assert.ok(mediana < 0.05, `erro mediano ${(mediana * 100).toFixed(1)}%`)
+  assert.ok(ate15 >= 0.85, `só ${(ate15 * 100).toFixed(0)}% até 15%`)
+})
+
+t('polilinha: ida e volta exatas; simplificar mantém as pontas e corta pontos', () => {
+  const pts = [[-12.1, -38.4], [-12.2, -38.45], [-12.35, -38.51]]
+  assert.deepEqual(decodificarPolilinha(codificarPolilinha(pts)), pts)
+  const reta = Array.from({ length: 50 }, (_, i) => [-12 - i * 0.001, -38 - i * 0.001])
+  const s = simplificar(reta, 60)
+  assert.equal(s.length, 2)
+  assert.deepEqual([s[0], s[1]], [reta[0], reta[49]])
+  const curva = [[-12, -38], [-12.05, -38.2], [-12, -38.4]]
+  assert.equal(simplificar(curva, 60).length, 3)
+})
+
+t('pôr do sol no aparelho bate com o Open-Meteo (01/12/2026)', () => {
+  const hhmm = (d) => new Date(d.getTime() - 3 * 3600_000).toISOString().slice(11, 16)
+  const dia = new Date('2026-12-01T18:00:00Z')
+  assert.equal(hhmm(porDoSol(-11.19, -40.51, dia)), '17:53') // Jacobina
+  assert.equal(hhmm(porDoSol(-12.78, -38.40, dia)), '17:47') // Simões Filho (base)
+  // depois das 21h em Salvador ainda é o mesmo dia civil
+  assert.equal(hhmm(porDoSol(-12.78, -38.40, new Date('2026-12-02T01:30:00Z'))), '17:47')
 })
 
 console.log(`\n${ok} testes ok`)

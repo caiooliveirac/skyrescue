@@ -17,7 +17,7 @@ async function main() {
   const conn = await pool.connect()
   try {
     const p = await aplicarPulsar(conn)
-    console.log(`PULSAR: ${p.municipios} municípios, ${p.hospitais} hospitais, ${p.comReferencia} municípios com referência.`)
+    console.log(`PULSAR: ${p.municipios} municípios, ${p.hospitais} hospitais, ${p.comReferencia} municípios com referência, ${p.rotas} estradas pré-calculadas.`)
   } finally {
     conn.release()
   }

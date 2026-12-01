@@ -1582,9 +1582,10 @@ app.patch('/api/users/:id', requireAdmin, async (req, res) => {
 // Municípios da Bahia com o hospital de referência e o polo da ambulância
 // terrestre (src/pulsar.js). Só dado territorial e de rede — o perfil de
 // simulação também lê (SIMULADOR_PODE). A tela guarda a última cópia.
-app.get('/api/pulsar', requireAuth, async (_req, res) => {
+// ?v=<versão guardada no aparelho>: sem mudança, a resposta é só { igual: true }.
+app.get('/api/pulsar', requireAuth, async (req, res) => {
   try {
-    res.json(await listarPulsar(query))
+    res.json(await listarPulsar(query, typeof req.query.v === 'string' ? req.query.v : null))
   } catch (e) {
     console.error('pulsar:', e)
     res.status(500).json({ error: 'falha ao ler a rede do PULSAR' })

@@ -15,6 +15,7 @@
 // Este módulo não importa db.js: recebe quem faz a consulta, para os testes de
 // unidade rodarem sem banco.
 import fs from 'node:fs'
+import crypto from 'node:crypto'
 
 const DIR = new URL('../db/', import.meta.url)
 
@@ -33,9 +34,17 @@ export function normalizar(s) {
 export const chave = (s) => normalizar(s).replace(/ /g, '')
 
 export function lerArquivos(dir = DIR) {
-  const municipios = JSON.parse(fs.readFileSync(new URL('pulsar-municipios-ba.json', dir), 'utf8'))
-  const referencias = JSON.parse(fs.readFileSync(new URL('pulsar-referencias.json', dir), 'utf8'))
-  return { municipios, referencias }
+  const ler = (nome) => fs.readFileSync(new URL(nome, dir), 'utf8')
+  const textos = [ler('pulsar-municipios-ba.json'), ler('pulsar-referencias.json')]
+  const temRotas = fs.existsSync(new URL('pulsar-rotas.json', dir))
+  if (temRotas) textos.push(ler('pulsar-rotas.json'))
+  return {
+    municipios: JSON.parse(textos[0]),
+    referencias: JSON.parse(textos[1]),
+    rotas: temRotas ? JSON.parse(textos[2]) : null,
+    // muda quando qualquer arquivo muda: o aparelho só baixa a rede de novo aí
+    versao: crypto.createHash('sha1').update(textos.join('\n')).digest('hex').slice(0, 12),
+  }
 }
 
 const dentroDaBahia = (lat, lon) => lat > -18.6 && lat < -8.3 && lon > -46.7 && lon < -37.3
@@ -113,6 +122,21 @@ export function montarReferencias(municipios, ref) {
     }
     for (const [nome, u] of Object.entries(prop.unidade || {})) { const m = acha(nome, 'proposta do GOA (unidade)'); if (m) unidadeDe.set(m.ibge, String(u)) }
   }
+  // tabela oficial dos mapas (SESAB): tempo e distância da unidade do
+  // município até cada hospital de referência dele
+  const sesabDe = new Map() // ibge -> { hospital_id: { unidade, km, min } }
+  for (const t of ref.tabelaSesab?.linhas || []) {
+    const m = acha(t.municipio, 'tabela SESAB')
+    if (!m) continue
+    const refs = hospitaisDe.get(m.ibge) || []
+    if (!refs.includes(t.hospital)) { erros.push(`tabela SESAB: ${m.nome} → ${t.hospital}, mas esse hospital não é referência de ${m.nome}`); continue }
+    if (!(t.km > 0 && t.min > 0)) { erros.push(`tabela SESAB: ${m.nome} → ${t.hospital} sem km ou min`); continue }
+    const porHosp = sesabDe.get(m.ibge) || {}
+    if (porHosp[t.hospital]) erros.push(`tabela SESAB: ${m.nome} → ${t.hospital} repetido`)
+    porHosp[t.hospital] = { unidade: t.unidade || null, km: t.km, min: t.min }
+    sesabDe.set(m.ibge, porHosp)
+  }
+
   const meta = prop
     ? { propostaGoa: { titulo: prop.titulo || 'Proposta de acionamento do GOA', regras: prop.regras || [], nota300: prop.nota300 || null } }
     : {}
@@ -124,13 +148,14 @@ export function montarReferencias(municipios, ref) {
     return {
       ibge: m.ibge, hospital_id: hs[0] || null, hospitais: hs, polo_ibge: poloDe.get(m.ibge) || null,
       goa_proposta: naProposta.has(m.ibge), goa_acima_300: acima300.has(m.ibge), goa_unidade: unidadeDe.get(m.ibge) || null,
+      sesab: sesabDe.get(m.ibge) || null,
     }
   })
   return { hospitais, linhas, meta, erros }
 }
 
 // Reescreve as duas tabelas numa transação. `client` = conexão do pool.
-export async function aplicarPulsar(client, { municipios, referencias } = lerArquivos()) {
+export async function aplicarPulsar(client, { municipios, referencias, rotas = null, versao = null } = lerArquivos()) {
   const { hospitais, linhas, meta, erros } = montarReferencias(municipios, referencias)
   if (erros.length) throw new Error('lista do PULSAR com erro:\n  - ' + erros.join('\n  - '))
   const ref = new Map(linhas.map((l) => [l.ibge, l]))
@@ -147,18 +172,31 @@ export async function aplicarPulsar(client, { municipios, referencias } = lerArq
     )
     await client.query(
       `INSERT INTO pulsar_municipio (ibge, nome, lat, lon, populacao, regiao, macro, hospital_id, hospitais, polo_ibge,
-         goa_proposta, goa_acima_300, goa_unidade)
+         goa_proposta, goa_acima_300, goa_unidade, sesab)
        SELECT ibge, nome, lat, lon, pop, regiao, macro, hospital_id,
-              ARRAY(SELECT json_array_elements_text(hospitais)), polo_ibge, goa_proposta, goa_acima_300, goa_unidade
+              ARRAY(SELECT json_array_elements_text(hospitais)), polo_ibge, goa_proposta, goa_acima_300, goa_unidade, sesab
          FROM json_to_recordset($1::json) AS x(ibge int, nome text, lat float8, lon float8, pop int, regiao text, macro text,
-           hospital_id text, hospitais json, polo_ibge int, goa_proposta bool, goa_acima_300 bool, goa_unidade text)
+           hospital_id text, hospitais json, polo_ibge int, goa_proposta bool, goa_acima_300 bool, goa_unidade text, sesab jsonb)
        ON CONFLICT (ibge) DO UPDATE SET nome = EXCLUDED.nome, lat = EXCLUDED.lat, lon = EXCLUDED.lon,
          populacao = EXCLUDED.populacao, regiao = EXCLUDED.regiao, macro = EXCLUDED.macro,
          hospital_id = EXCLUDED.hospital_id, hospitais = EXCLUDED.hospitais, polo_ibge = EXCLUDED.polo_ibge,
          goa_proposta = EXCLUDED.goa_proposta, goa_acima_300 = EXCLUDED.goa_acima_300, goa_unidade = EXCLUDED.goa_unidade,
+         sesab = EXCLUDED.sesab,
          updated_at = now()`,
       [JSON.stringify(rows)]
     )
+    // estradas pré-calculadas: a tabela segue o arquivo (sem arquivo, vazia)
+    const listaRotas = Object.entries(rotas?.rotas || {}).map(([chave, r]) => ({ chave, min: r.min, km: r.km, geo: r.geo || null }))
+    await client.query('DELETE FROM pulsar_rota')
+    if (listaRotas.length) {
+      await client.query(
+        `INSERT INTO pulsar_rota (chave, min, km, geo)
+         SELECT chave, min, km, geo FROM json_to_recordset($1::json) AS x(chave text, min real, km real, geo text)`,
+        [JSON.stringify(listaRotas)]
+      )
+    }
+    if (rotas) meta.rotas = { fonte: rotas.fonte || null, geradoEm: rotas.geradoEm || null }
+    if (versao) meta.versao = versao
     await client.query(
       `INSERT INTO pulsar_meta (chave, valor) VALUES ('lista', $1::jsonb)
        ON CONFLICT (chave) DO UPDATE SET valor = EXCLUDED.valor, updated_at = now()`,
@@ -177,6 +215,7 @@ export async function aplicarPulsar(client, { municipios, referencias } = lerArq
     municipios: rows.length,
     comReferencia: rows.filter((r) => r.hospital_id).length,
     naPropostaGoa: rows.filter((r) => r.goa_proposta).length,
+    rotas: Object.keys(rotas?.rotas || {}).length,
   }
 }
 
@@ -195,13 +234,21 @@ export function resolverPolos(municipios) {
   }))
 }
 
-export async function listarPulsar(q) {
-  const [h, m, meta] = await Promise.all([
+// `versaoDoAparelho`: a versão que o aparelho já tem guardada — igual à do
+// banco, devolve só { versao, igual: true } (a tela segue com a cópia dela)
+export async function listarPulsar(q, versaoDoAparelho = null) {
+  const atual = await q(`SELECT valor->>'versao' AS versao FROM pulsar_meta WHERE chave = 'lista'`)
+  const versao = atual.rows[0]?.versao || null
+  if (versao && versaoDoAparelho === versao) return { versao, igual: true }
+  const [h, m, meta, rotas] = await Promise.all([
     q(`SELECT id, nome, municipio, lat, lon, heliponto, nota FROM pulsar_hospital ORDER BY nome`),
     q(`SELECT ibge, nome, lat, lon, populacao, regiao, macro, hospital_id, hospitais, polo_ibge,
-              goa_proposta, goa_acima_300, goa_unidade
+              goa_proposta, goa_acima_300, goa_unidade, sesab
          FROM pulsar_municipio ORDER BY nome`),
     q(`SELECT valor FROM pulsar_meta WHERE chave = 'lista'`),
+    q(`SELECT chave, min, km, geo FROM pulsar_rota`),
   ])
-  return { hospitais: h.rows, municipios: resolverPolos(m.rows), meta: meta.rows[0]?.valor || {} }
+  const porChave = {}
+  for (const r of rotas.rows) porChave[r.chave] = { min: r.min, km: r.km, geo: r.geo }
+  return { versao, hospitais: h.rows, municipios: resolverPolos(m.rows), rotas: porChave, meta: meta.rows[0]?.valor || {} }
 }
