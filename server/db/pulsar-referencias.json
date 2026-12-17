@@ -1,7 +1,7 @@
 {
   "_leia": "Lista do PULSAR: hospital de referência de cada município da Bahia. É a fonte da verdade — o deploy (scripts/migrate.js → src/pulsar.js) grava isto nas tabelas pulsar_*. Município fora da lista fica sem referência e a tela pede o hospital. Em 'referencias', 'hospitais' em ordem: o primeiro é o destino padrão, os outros aparecem como 'também referência'. 'polos' troca a cidade de onde sai a ambulância terrestre (padrão: a maior cidade da região de saúde). Nomes de município como no IBGE; acento, espaço e maiúsculas não importam. Coordenadas de hospital: OpenStreetMap, salvo nota. 'nota' aparece na tela; 'obs' é só para quem mantém a lista.",
-  "fonte": "Mapas 'Rede PULSAR — Bahia 2026' (SESAB/COSIS-CGTICS) das regiões de saúde de Jacobina, Ribeira do Pombal, Alagoinhas (dois mapas), Irecê e Camaçari, e o slide 'Proposta acionamento GOA' (PULSAR Bahia), recebidos em 01/12/2026.",
-  "atualizado": "2026-12-01",
+  "fonte": "Mapas 'Rede PULSAR — Bahia 2026' (SESAB/COSIS-CGTICS) das regiões de saúde de Jacobina, Ribeira do Pombal, Alagoinhas (dois mapas), Irecê e Camaçari, e o slide 'Proposta acionamento GOA' (PULSAR Bahia), recebidos em 01/12/2026; mapa da região de saúde de Porto Seguro (Hospital Regional Dep. Luís Eduardo Magalhães), recebido em 17/12/2026.",
+  "atualizado": "2026-12-17",
   "hospitais": [
     {
       "id": "vicentina-goulart",
@@ -62,6 +62,15 @@
       "lon": -40.0791,
       "heliponto": false,
       "obs": "Rua São Cristóvão, Centro. Confirmado pela regulação em 17/12/2026 como a referência de Jequié (trombolítico, TC e hemodinâmica 24 h)."
+    },
+    {
+      "id": "hrlem",
+      "nome": "Hospital Regional Deputado Luís Eduardo Magalhães",
+      "municipio": "Porto Seguro",
+      "lat": -16.4222236,
+      "lon": -39.1012462,
+      "heliponto": false,
+      "obs": "Mesma posição do HRLEM em src/lib/referencias.js. O mapa da região traz 19 unidades solicitantes e a tabelaSesab guarda uma por município; ficaram de fora: UPA do Arraial (14,52 km, 28 min) e UPA de Trancoso (29,5 km, 56 min), as duas em Porto Seguro; Hospital Ames (57,71 km, 60 min) e as bases e a CRU do SAMU em Eunápolis (59,1 km, 61 min); UMIS Isabel Souto (72,17 km, 84 min) e Ambulatório da Veracel (76,17 km, 111 min); SAMU de Guaratinga (113,65 km, 113 min) e de Itapebi (113,77 km, 116 min)."
     }
   ],
   "referencias": [
@@ -198,6 +207,22 @@
         "Cravolândia",
         "Santa Inês"
       ]
+    },
+    {
+      "hospitais": [
+        "hrlem"
+      ],
+      "fonte": "Mapa Região de Saúde Porto Seguro",
+      "municipios": [
+        "Porto Seguro",
+        "Santa Cruz Cabrália",
+        "Eunápolis",
+        "Belmonte",
+        "Itabela",
+        "Itagimirim",
+        "Guaratinga",
+        "Itapebi"
+      ]
     }
   ],
   "polos": {},
@@ -325,7 +350,15 @@
       { "municipio": "Mata de São João", "hospital": "hg-camacari", "unidade": "Hospital Municipal Dr. Eurico Goulart de Freitas", "km": 23.8, "min": 28 },
       { "municipio": "Simões Filho", "hospital": "hg-camacari", "unidade": "Hospital Municipal de Simões Filho", "km": 25.38, "min": 28 },
       { "municipio": "Pojuca", "hospital": "hg-camacari", "unidade": "Hospital Municipal Dr. Carlito Silva", "km": 40.31, "min": 41 },
-      { "municipio": "Conde", "hospital": "hg-camacari", "unidade": "Hospital Dr. Givaldo Fontes Costa", "km": 147.32, "min": 119 }
+      { "municipio": "Conde", "hospital": "hg-camacari", "unidade": "Hospital Dr. Givaldo Fontes Costa", "km": 147.32, "min": 119 },
+      { "municipio": "Porto Seguro", "hospital": "hrlem", "unidade": "UPA Frei Calixto", "km": 3.54, "min": 6 },
+      { "municipio": "Santa Cruz Cabrália", "hospital": "hrlem", "unidade": "Hospital Professor José Maria de Magalhães Netto", "km": 20.5, "min": 29 },
+      { "municipio": "Eunápolis", "hospital": "hrlem", "unidade": "Hospital Geral de Eunápolis", "km": 56.55, "min": 58 },
+      { "municipio": "Belmonte", "hospital": "hrlem", "unidade": "Hospital Dr. José da Costa Pinto Dantas", "km": 77.23, "min": 105 },
+      { "municipio": "Itabela", "hospital": "hrlem", "unidade": "Hospital e Maternidade Frei Ricardo", "km": 85.85, "min": 87 },
+      { "municipio": "Itagimirim", "hospital": "hrlem", "unidade": "Hospital Municipal Luís Eduardo Magalhães", "km": 94.51, "min": 97 },
+      { "municipio": "Guaratinga", "hospital": "hrlem", "unidade": "Hospital Maternidade Joana Moura", "km": 112.57, "min": 112 },
+      { "municipio": "Itapebi", "hospital": "hrlem", "unidade": "Hospital Nelson Moura Ferreira", "km": 113.78, "min": 116 }
     ]
   }
 }
