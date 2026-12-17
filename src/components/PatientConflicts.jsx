@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react'
 import { api } from '../lib/backend.js'
-import { PATIENT_SECTIONS } from '../lib/patient.js'
+import { PATIENT_SECTIONS, vitimaDaChave } from '../lib/patient.js'
 
 const ROTULO = Object.fromEntries(PATIENT_SECTIONS.flatMap((s) => s.fields.map((f) => [f.k, f.label])))
+// `v2.nome` → "Vítima 2 · Nome completo"
+const rotulo = (campo) => {
+  const { n, k } = vitimaDaChave(campo)
+  return n > 1 ? `Vítima ${n} · ${ROTULO[k] || k}` : ROTULO[k] || campo
+}
 const quando = (t) => (t ? new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '')
 
 // Divergências do prontuário: o mesmo campo foi alterado no servidor e num
@@ -44,7 +49,7 @@ export default function PatientConflicts({ caseId, count, onResolved }) {
         {err && <div className="small" style={{ marginTop: 6 }}>Falha: {err}</div>}
         {(lista || []).map((c) => (
           <div className="conflito" key={c.id}>
-            <div className="groupname">{ROTULO[c.field] || c.field}</div>
+            <div className="groupname">{rotulo(c.field)}</div>
             <div className="lados">
               <div className="lado">
                 <div className="small">No servidor{c.serverBy ? ` · ${c.serverBy}` : ''}{c.serverAt ? ` · ${quando(c.serverAt)}` : ''}</div>

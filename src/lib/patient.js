@@ -81,7 +81,33 @@ export const PATIENT_SECTIONS = [
   },
 ]
 
-export const PATIENT_KEYS = PATIENT_SECTIONS.flatMap((s) => s.fields.map((f) => f.k))
+// Várias vítimas no mesmo caso (lib/vitimas.js): a ficha continua uma só por
+// caso, e as vítimas 2…MAX_VITIMAS usam as mesmas chaves com prefixo
+// (`v2.nome`). Sincronização, caixa de saída, divergências e auditoria seguem
+// iguais, campo a campo. "Responsável pela regulação" é do caso, não da vítima.
+export const MAX_VITIMAS = 12
+const BASE_KEYS = PATIENT_SECTIONS.flatMap((s) => s.fields.map((f) => f.k))
+export const CASO_KEYS = PATIENT_SECTIONS.filter((s) => s.id === 'autor').flatMap((s) => s.fields.map((f) => f.k))
+export const VITIMA_KEYS = BASE_KEYS.filter((k) => !CASO_KEYS.includes(k))
+export const chaveVitima = (n, k) => (n <= 1 || CASO_KEYS.includes(k) ? k : `v${n}.${k}`)
+export const PATIENT_KEYS = [
+  ...BASE_KEYS,
+  ...Array.from({ length: MAX_VITIMAS - 1 }, (_, i) => VITIMA_KEYS.map((k) => `v${i + 2}.${k}`)).flat(),
+]
+
+// a ficha de UMA vítima, com as chaves de sempre (formulário, PDF)
+export function fichaDaVitima(p, n) {
+  return Object.fromEntries(BASE_KEYS.map((k) => [k, p?.[chaveVitima(n, k)] ?? '']))
+}
+
+// "v3.nome" → { n: 3, k: 'nome' }; chave sem prefixo é da vítima 1
+export function vitimaDaChave(chave) {
+  const m = /^v(\d+)\.(.+)$/.exec(String(chave))
+  return m ? { n: Number(m[1]), k: m[2] } : { n: 1, k: String(chave) }
+}
+
+// a vítima n tem alguma coisa escrita na ficha?
+export const vitimaTemFicha = (p, n) => VITIMA_KEYS.some((k) => String(p?.[chaveVitima(n, k)] || '').trim() !== '')
 
 export function emptyPatient() {
   return Object.fromEntries(PATIENT_KEYS.map((k) => [k, '']))

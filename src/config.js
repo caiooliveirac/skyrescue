@@ -11,6 +11,7 @@
 // - Rede privada com heliponto que empresta mediante coordenação:
 //   Hospital Aliança e Hospital Cardio Pulmonar.
 // ---------------------------------------------------------------
+import { HOSPITAIS_REF, hospitalDaConfig } from './lib/referencias.js'
 
 // v3: privados (Aliança/Cardio Pulmonar/Mater Dei) migraram de heliponto de
 // apoio para hospital-destino com heliponto próprio — bump força recarregar os
@@ -117,6 +118,10 @@ export const DEFAULTS = {
       addr: 'Hospital Mater Dei Salvador - BA',
       lat: -13.006921128177416, lon: -38.493164777755744, heliponto: true, verified: true,
       note: 'Rede privada. Heliponto próprio — apoio ao HGE mediante coordenação prévia.' },
+
+    // Centros de referência do interior (AVC/IAM: trombolítico, TC,
+    // hemodinâmica) — lista em src/lib/referencias.js. O HAN já está acima.
+    ...HOSPITAIS_REF.filter((h) => h.id !== 'ananery').map(hospitalDaConfig),
   ],
   // Bases SAMU 192 Salvador — coordenadas exatas usadas em produção no
   // taximetro-digital (aba Bases do internato; capturadas no maps-samu).

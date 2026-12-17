@@ -12,8 +12,10 @@
 // meteorologia), então os números batem com os da regulação. Sem critérios,
 // ficha, LZ, casos: num acionamento do PULSAR isso só atrapalha.
 //
-// Nada é gravado e ninguém é acionado. A rede vem de GET /api/pulsar
-// (server/src/pulsar.js), guardada no aparelho para abrir na hora.
+// A tela em si não grava nem aciona ninguém: "Abrir caso PULSAR" leva o
+// município, o hospital, a ambulância e a decolagem para um caso novo na tela
+// de operação (origem PULSAR), que aí segue o fluxo de sempre. A rede vem de
+// GET /api/pulsar (server/src/pulsar.js), guardada no aparelho para abrir na hora.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { loadCfg } from '../config.js'
 import { api } from '../lib/backend.js'
@@ -24,8 +26,10 @@ import {
   indexar, buscarMunicipios, sedeMaisProxima, municipioPorNome, hospitalDaRede,
   linhaDoTempo, marcasDoEixo, percursoPulsar, rotaPronta, porDoSol,
 } from '../lib/pulsar.js'
+import { CENTROS, HOSPITAIS_REF, refDe, refDoPulsar, recursosChips, temHemodinamica } from '../lib/referencias.js'
 import PulsarMap from './PulsarMap.jsx'
-import { IconPulse, IconHeli, IconAmbulance, IconSearch, IconX, IconRoute } from './Icons.jsx'
+import Comparativo, { useRotas } from './Comparativo.jsx'
+import { IconPulse, IconHeli, IconAmbulance, IconSearch, IconX, IconRoute, IconPlus } from './Icons.jsx'
 
 // v2: a rede passou a trazer as estradas prontas e a versão
 const CACHE = 'skyrescue_pulsar_rede_v2'
@@ -42,7 +46,15 @@ function tempoGrande(min) {
 
 const NIVEL = { ok: 'ok', warn: 'warn', fail: 'fail', unknown: 'none' }
 
-export default function Pulsar({ user, onClose }) {
+// centro de referência no formato de hospital da tela (o id do PULSAR quando há:
+// é com ele que a estrada pré-calculada e a tabela SESAB são achadas)
+const hospDoRef = (r, hospPorId) => {
+  const daRede = r.pulsarId && hospPorId.get(r.pulsarId)
+  return daRede ? hospitalDaRede(daRede) : { id: r.pulsarId || r.id, name: r.name, lat: r.lat, lon: r.lon, heliponto: false, tags: [], note: r.nota || '' }
+}
+const refDoHosp = (h) => (h ? refDoPulsar(h.id) || refDe(h.id) : null)
+
+export default function Pulsar({ user, onClose, onAbrirCaso }) {
   // Estrada sem o fator de trânsito da Config (1,25, calibrado para Salvador):
   // no interior o OSRM puro bate com as tabelas dos mapas da SESAB (erro
   // mediano 2,6% em 56 unidades; com 1,25 o terrestre saía ~27% mais longo).
@@ -50,6 +62,14 @@ export default function Pulsar({ user, onClose }) {
   const [cfg] = useState(() => { const c = loadCfg(); return { ...c, ground: { ...c.ground, trafficFactor: 1 } } })
   const base = cfg.base
   const gKey = cfg.map?.googleKey
+  // de onde a aeronave sai: a base, ou um centro de referência onde ela pousou
+  // (deixou um paciente em Jequié e segue de lá)
+  const [origemId, setOrigemId] = useState('')
+  const origem = useMemo(() => {
+    const r = origemId && refDe(origemId)
+    return r ? { key: `ref/${r.id}`, kind: 'ref', name: `${r.name} — ${r.cidade}`, lat: r.lat, lon: r.lon } : null
+  }, [origemId])
+  const de = origem || base
 
   // ---------- rede do PULSAR ----------
   const [rede, setRede] = useState(lerCache)
@@ -77,6 +97,7 @@ export default function Pulsar({ user, onClose }) {
   const [hospTroca, setHospTroca] = useState(null) // hospital escolhido no lugar da referência
   const [poloTroca, setPoloTroca] = useState(null) // ibge do polo escolhido no lugar do padrão
   const [editando, setEditando] = useState(null) // 'hosp' | 'polo' | null
+  const [cmpExtra, setCmpExtra] = useState([]) // centros de referência pedidos no comparativo
   const inputRef = useRef(null)
   const cliqueSeq = useRef(0)
 
@@ -111,7 +132,7 @@ export default function Pulsar({ user, onClose }) {
 
   const escolher = (m, pontoExato = null) => {
     if (!m) return
-    setMun(m); setPonto(pontoExato); setHospTroca(null); setPoloTroca(null); setEditando(null)
+    setMun(m); setPonto(pontoExato); setHospTroca(null); setPoloTroca(null); setEditando(null); setCmpExtra([])
     setTexto(m.nome); setAberto(false); setRealce(0)
     inputRef.current?.blur()
   }
@@ -217,10 +238,10 @@ export default function Pulsar({ user, onClose }) {
   const eta = rotaPolo ? rotaPolo.durMin * (rotaPolo.traffic ? 1 : cfg.ground.trafficFactor) : null
   const mission = useMemo(
     () => computeMission({
-      cfg, scene, origin: null, hospital, lzPoint: null, landingHelipad: null,
+      cfg, scene, origin: origem, hospital, lzPoint: null, landingHelipad: null,
       groundRoute: rotaHosp, transferRoute: null, ambulanceEtaMin: eta,
     }),
-    [cfg, scene, hospital, rotaHosp, eta]
+    [cfg, scene, origem, hospital, rotaHosp, eta]
   )
   const air = mission?.airTotal ?? null
   const gnd = mission?.ground?.total ?? null
@@ -245,7 +266,7 @@ export default function Pulsar({ user, onClose }) {
   const [replay, setReplay] = useState(0)
   const corrida = useMemo(() => {
     if (air == null || gnd == null || !scene || !hospital || !polo) return null
-    const S = [scene.lat, scene.lon], H = [hospital.lat, hospital.lon], B = [base.lat, base.lon], P = [polo.lat, polo.lon]
+    const S = [scene.lat, scene.lon], H = [hospital.lat, hospital.lon], B = [de.lat, de.lon], P = [polo.lat, polo.lon]
     return {
       air: linhaDoTempo([
         { min: leg('acionamento'), em: B },
@@ -262,7 +283,7 @@ export default function Pulsar({ user, onClose }) {
       replay,
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [air, gnd, scene, hospital, polo, rotaPolo, rotaHosp, replay])
+  }, [air, gnd, scene, hospital, polo, rotaPolo, rotaHosp, replay, de])
 
   // ---------- trocar hospital ----------
   const [hq, setHq] = useState('')
@@ -275,6 +296,10 @@ export default function Pulsar({ user, onClose }) {
   )
   const escolherHosp = (v) => {
     if (v === 'ref') setHospTroca(null)
+    else if (v.startsWith('centro:')) {
+      const r = refDe(v.slice(7))
+      if (r) { const h = hospDoRef(r, hospPorId); setHospTroca(h.id === hospRef?.id ? null : h) }
+    }
     else if (v.startsWith('rede:')) setHospTroca(hospitalDaRede(hospPorId.get(v.slice(5))))
     else if (v.startsWith('cfg:')) {
       const h = hospCfg.find((x) => x.id === v.slice(4))
@@ -299,7 +324,11 @@ export default function Pulsar({ user, onClose }) {
     setHospTroca({ id: 'avulso', name: String(r.label).split(',')[0].trim() || 'Hospital', lat: r.lat, lon: r.lon, heliponto: false, tags: [], note: '' })
     setHRes(null); setHq(''); setEditando(null)
   }
-  const hospSelectValue = !hospTroca ? 'ref' : hospPorId.has(hospTroca.id) ? `rede:${hospTroca.id}` : hospCfg.some((h) => h.id === hospTroca.id) ? `cfg:${hospTroca.id}` : 'avulso'
+  const hospSelectValue = !hospTroca ? 'ref' : refDoHosp(hospTroca) ? `centro:${refDoHosp(hospTroca).id}` : hospPorId.has(hospTroca.id) ? `rede:${hospTroca.id}` : hospCfg.some((h) => h.id === hospTroca.id) ? `cfg:${hospTroca.id}` : 'avulso'
+  // hospitais da lista do PULSAR que não estão entre os centros de referência
+  const redeFora = hospitaisRede.filter((h) => !refDoPulsar(h.id))
+  const hospCfgFora = hospCfg.filter((h) => !refDe(h.id))
+  const recursosDest = refDoHosp(hospital)?.recursos || null
 
   // polos possíveis: cidades da mesma região (maiores primeiro) + polos das outras regiões
   const opcoesPolo = useMemo(() => {
@@ -310,13 +339,84 @@ export default function Pulsar({ user, onClose }) {
     return [{ grupo: `Região de saúde de ${mun.regiao}`, itens: mesma }, { grupo: 'Polos das outras regiões', itens: outros }]
   }, [mun, municipios])
 
+  // ---------- comparativo de destino ----------
+  // o mesmo paciente levado a outro hospital: as outras referências do
+  // município e da mesma cidade (HGC × HAN, Dantas Bião × Litoral Norte), a
+  // hemodinâmica e o trombolítico mais próximos e o que for pedido à mão
+  const candidatos = useMemo(() => {
+    if (!scene || !hospital) return []
+    const out = []
+    const pega = (h, extra = false) => { if (h && !out.some((x) => x.id === h.id)) out.push(extra ? { ...h, extra: true } : h) }
+    pega(hospital)
+    for (const id of cmpExtra) { const r = refDe(id); if (r) pega(hospDoRef(r, hospPorId), true) }
+    for (const h of refsMun) pega(hospitalDaRede(h))
+    const atualRef = refDoHosp(hospital)
+    if (atualRef) for (const r of HOSPITAIS_REF) if (r.grupo === atualRef.grupo) pega(hospDoRef(r, hospPorId))
+    const perto = [...HOSPITAIS_REF].sort((a, b) => haversineKm(scene, a) - haversineKm(scene, b))
+    const falta = (r) => !out.some((x) => x.id === (r.pulsarId || r.id))
+    const hemo = perto.find((r) => temHemodinamica(r.recursos) && falta(r))
+    if (hemo) pega(hospDoRef(hemo, hospPorId))
+    const tromb = perto.find((r) => r.recursos.trombolitico && falta(r))
+    if (tromb) pega(hospDoRef(tromb, hospPorId))
+    return out
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scene, hospital, cmpExtra, rede, mun])
+  const rotasCmp = useRotas(
+    scene, candidatos.filter((h) => h.id !== hospital?.id), gKey,
+    (h) => {
+      if (!mun || ponto) return null
+      const r = rotaPronta(rede?.rotas, `m:${mun.ibge}`, `h:${h.id}`)
+      const t = mun.sesab?.[h.id]
+      return t ? { ...(r || { geo: null, traffic: false, pronta: true }), durMin: t.min, distKm: t.km, sesab: t } : r
+    },
+    `${mun?.ibge}|${ponto ? 1 : 0}|${rede?.versao}`
+  )
+  const linhasCmp = candidatos.map((h) => {
+    const atual = h.id === hospital.id
+    const rr = atual ? (rotaHosp ? { r: rotaHosp } : rotaHospErr ? { err: rotaHospErr } : null) : rotasCmp[h.id]
+    const m = atual ? mission : computeMission({
+      cfg, scene, origin: origem, hospital: h, lzPoint: null, landingHelipad: null,
+      groundRoute: rr?.r || null, transferRoute: null, ambulanceEtaMin: eta,
+    })
+    const ref = refDoHosp(h)
+    const perc = percursoPulsar(m, cfg.aircraft)
+    return {
+      id: h.id, atual, extra: !!h.extra, recursos: ref?.recursos || null,
+      nome: ref ? `${ref.sigla} · ${ref.name}` : h.name,
+      sub: ref ? ref.cidade : hospPorId.get(h.id)?.municipio || '',
+      air: m?.airTotal ?? null, gnd: m?.ground?.total ?? null,
+      gndCarregando: !rr && eta != null, gndErro: rr?.err,
+      aviso: perc.status === 'fail' ? 'só a ida já passa da autonomia' : perc.reabastecer ? 'a volta depende de reabastecer' : null,
+    }
+  })
+  const usarCmp = (id) => {
+    const h = candidatos.find((x) => x.id === id)
+    if (!h) return
+    const { extra, ...limpo } = h // eslint-disable-line no-unused-vars
+    setHospTroca(id === hospRef?.id ? null : limpo)
+  }
+  const opcoesCmp = CENTROS.map((c) => ({
+    grupo: `Referência ${c.grupo}`,
+    itens: c.hospitais.filter((r) => !candidatos.some((x) => x.id === (r.pulsarId || r.id))).map((r) => ({ id: r.id, nome: `${r.sigla} — ${r.name}` })),
+  })).filter((g) => g.itens.length)
+
+  // ---------- abrir caso ----------
+  const abrirCaso = () => onAbrirCaso?.({
+    municipio: mun.nome, ibge: mun.ibge, regiao: mun.regiao, scene, ponto: !!ponto,
+    hospital: { id: hospital.id, name: hospital.name, lat: hospital.lat, lon: hospital.lon, heliponto: !!hospital.heliponto },
+    refId: refDoHosp(hospital)?.id || null,
+    ambulancia: propria ? `ambulância da própria unidade em ${mun.nome}` : polo ? `ambulância de ${polo.nome}` : null,
+    eta: eta != null ? Math.round(eta) : null,
+    origem,
+  })
+
   // ---------- blocos ----------
   const max = Math.max(air || 0, gnd || 0)
   const marcas = marcasDoEixo(max)
   const pct = (m) => `${Math.max(0, (m / max) * 100)}%`
   const segsAir = mission && air != null ? [
     { k: 'acion', min: leg('acionamento'), cls: 'idle', t: 'Acionamento → decolagem' },
-    { k: 'ida', min: mission.flightOutMin, cls: 'move', t: `Voo base → ${mun?.nome || 'paciente'}` },
+    { k: 'ida', min: mission.flightOutMin, cls: 'move', t: `Voo ${origem ? refDe(origemId)?.cidade || 'origem' : 'base'} → ${mun?.nome || 'paciente'}` },
     { k: 'emb', min: leg('embarque'), cls: 'idle', t: 'Pouso + embarque do paciente' },
     { k: 'volta', min: leg('voo_volta'), cls: 'move', t: `Voo → ${hospital?.name || 'hospital'}` },
     { k: 'final', min: leg('final'), cls: 'idle', t: hospital?.heliponto ? 'Desembarque no heliponto' : 'Pouso próximo + transbordo' },
@@ -427,7 +527,7 @@ export default function Pulsar({ user, onClose }) {
           </tbody>
         </table>
         <div className="small" style={{ marginTop: 6 }}>
-          Voo em linha reta × {cfg.aircraft.routeFactor} a {cfg.aircraft.cruiseKmh} km/h ({cfg.aircraft.model}), saindo de {base.name}.
+          Voo em linha reta × {cfg.aircraft.routeFactor} a {cfg.aircraft.cruiseKmh} km/h ({cfg.aircraft.model}), saindo de {origem ? origem.name : base.name}.
           {fonteEstrada}
           Tempos fixos da Config: decolagem {cfg.times.acionamentoMin} min, embarque {cfg.times.embarqueMin} min, atendimento terrestre {cfg.times.cenaMin} min,
           {hospital?.heliponto ? ` desembarque ${cfg.times.desembarqueMin} min.` : ` pouso fora do hospital + transbordo ${cfg.times.transbordoMin} min (hospital sem heliponto).`}
@@ -471,6 +571,17 @@ export default function Pulsar({ user, onClose }) {
           </div>
         )}
         {!mun && <div className="small" style={{ marginTop: 6 }}>…ou toque no mapa onde o paciente está.</div>}
+        <div className="pz-decola">
+          <label htmlFor="pz-de"><IconHeli size={14} /> Aeronave sai de</label>
+          <select id="pz-de" value={origemId} onChange={(e) => setOrigemId(e.target.value)}>
+            <option value="">{base.name} (base)</option>
+            {CENTROS.map((c) => (
+              <optgroup key={c.grupo} label={`Pousada na referência de ${c.grupo}`}>
+                {c.hospitais.map((r) => <option key={r.id} value={r.id}>{r.sigla} — {r.cidade}</option>)}
+              </optgroup>
+            ))}
+          </select>
+        </div>
         {redeErr && !rede && <div className="small pz-nota fail">Não consegui carregar os municípios ({redeErr}). Confira a conexão e recarregue.</div>}
 
         {mun && (
@@ -484,6 +595,7 @@ export default function Pulsar({ user, onClose }) {
               <span className="val">
                 {hospital
                   ? <><b>{hospital.name}</b>{hospital.heliponto ? ' · heliponto' : ''}<small>{descricaoDestino}</small>
+                      {recursosDest && <span className="cmp-rc">{recursosChips(recursosDest).map((c) => <i key={c.k} className={c.nivel}>{c.label}</i>)}</span>}
                       {notaHosp && <small className="pz-nota-hosp">{notaHosp}</small>}</>
                   : <span className="pz-alerta">{listaVazia
                       ? 'A lista de referências do PULSAR ainda não foi carregada no sistema — escolha o hospital de destino.'
@@ -504,14 +616,23 @@ export default function Pulsar({ user, onClose }) {
               <div className="pz-editar">
                 <select value={hospSelectValue} onChange={(e) => escolherHosp(e.target.value)}>
                   <option value="ref" disabled={!hospRef}>{hospRef ? `Referência: ${hospRef.nome}` : 'Sem referência na lista'}</option>
-                  {hospitaisRede.length > 0 && (
-                    <optgroup label="Hospitais do PULSAR">
-                      {hospitaisRede.map((h) => <option key={h.id} value={`rede:${h.id}`}>{h.nome}{h.municipio ? ` — ${h.municipio}` : ''}</option>)}
+                  {CENTROS.map((c) => (
+                    <optgroup key={c.grupo} label={`Referência ${c.grupo}`}>
+                      {c.hospitais.map((r) => (
+                        <option key={r.id} value={`centro:${r.id}`}>
+                          {r.sigla} — {r.name}{r.cidade !== c.grupo ? ` (${r.cidade})` : ''} · {recursosChips(r.recursos).map((x) => x.label).join(', ')}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                  {redeFora.length > 0 && (
+                    <optgroup label="Outros hospitais do PULSAR">
+                      {redeFora.map((h) => <option key={h.id} value={`rede:${h.id}`}>{h.nome}{h.municipio ? ` — ${h.municipio}` : ''}</option>)}
                     </optgroup>
                   )}
-                  {hospCfg.length > 0 && (
+                  {hospCfgFora.length > 0 && (
                     <optgroup label="Salvador — hemodinâmica (Config)">
-                      {hospCfg.map((h) => <option key={h.id} value={`cfg:${h.id}`}>{h.name}</option>)}
+                      {hospCfgFora.map((h) => <option key={h.id} value={`cfg:${h.id}`}>{h.name}</option>)}
                     </optgroup>
                   )}
                   {hospSelectValue === 'avulso' && <option value="avulso">{hospTroca.name} (buscado)</option>}
@@ -578,6 +699,21 @@ export default function Pulsar({ user, onClose }) {
         )}
       </div>
       {placar}
+      {mun && hospital && onAbrirCaso && (
+        <div className="pz-card pz-abrir">
+          <button className="btn" onClick={abrirCaso}><IconPlus size={15} /> Abrir caso PULSAR</button>
+          <span className="small">Leva {mun.nome}, {hospital.name}{origem ? `, a decolagem de ${origem.name}` : ''} e a ambulância para um caso novo na tela de operação — lá seguem ficha, critérios, LZ e grupo da missão.</span>
+        </div>
+      )}
+      {mun && hospital && linhasCmp.length > 1 && (
+        <div className="pz-card">
+          <div className="pz-cmp-t">Comparar destinos</div>
+          <Comparativo linhas={linhasCmp} onUsar={usarCmp} opcoesExtra={opcoesCmp}
+            onAdd={(id) => setCmpExtra((x) => (x.includes(id) ? x : [...x, id]))}
+            onRemove={(id) => setCmpExtra((x) => x.filter((rid) => (refDe(rid)?.pulsarId || rid) !== id))}
+            nota="Terrestre: a mesma ambulância até o paciente e, dali, a estrada até cada hospital." />
+        </div>
+      )}
     </div>
   )
 
@@ -598,14 +734,14 @@ export default function Pulsar({ user, onClose }) {
         {painel}
         <div className="pz-mapcol">
           <PulsarMap
-            base={base} scene={scene} hospital={hospital} polo={polo}
+            base={base} origem={origem} scene={scene} hospital={hospital} polo={polo}
             rotaPolo={rotaPolo} rotaHosp={rotaHosp} mission={mission}
             corrida={corrida} onMapClick={clicarMapa}
           />
         </div>
       </div>
       <div className="pz-rodape">
-        Estimativa para apoiar o acionamento — não substitui a regulação nem a decisão do comandante da aeronave. Nada aqui é gravado e ninguém é acionado.
+        Estimativa para apoiar o acionamento — não substitui a regulação nem a decisão do comandante da aeronave. Esta tela não grava nem aciona ninguém; o caso só nasce em “Abrir caso PULSAR”.
       </div>
     </div>
   )

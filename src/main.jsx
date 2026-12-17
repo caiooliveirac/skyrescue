@@ -36,8 +36,14 @@ function Root() {
   }, [])
   const abrirPulsar = () => { history.pushState({ pulsar: true }, ''); setPulsar(true) }
   const fecharPulsar = () => { if (history.state?.pulsar) history.back(); else setPulsar(false) }
+  // "Abrir caso PULSAR": a tela de operação recebe o pedido (com carimbo, para
+  // reagir uma vez) e o PULSAR fecha. O perfil de simulação não tem casos.
+  const [casoPulsar, setCasoPulsar] = useState(null)
+  const abrirCasoPulsar = (d) => { setCasoPulsar({ ...d, nonce: Date.now() }); fecharPulsar() }
   const telaPulsar = pulsar && user && (
-    <div className="pz-overlay"><Pulsar user={user} onClose={fecharPulsar} /></div>
+    <div className="pz-overlay">
+      <Pulsar user={user} onClose={fecharPulsar} onAbrirCaso={user.role === 'simulador' ? undefined : abrirCasoPulsar} />
+    </div>
   )
 
   useEffect(() => {
@@ -80,7 +86,7 @@ function Root() {
   // apagar nada do aparelho; ao entrar de novo a caixa de saída sobe
   return (
     <>
-      <App user={user} onPulsar={abrirPulsar}
+      <App user={user} onPulsar={abrirPulsar} casoPulsar={casoPulsar}
         onLogout={() => { esquecer(); setUser(null); setState('out') }}
         onRelogin={() => setState('login')} />
       {telaPulsar}

@@ -20,6 +20,14 @@ export const PATIENT_KEYS = [
   'medico', 'crm', 'equipe',
 ]
 
+// Várias vítimas no mesmo caso: as vítimas 2…12 usam as mesmas chaves com
+// prefixo (`v2.nome`) — espelho de chaveVitima em src/lib/patient.js. O
+// responsável pela regulação (médico, CRM, equipe) é do caso e não se repete.
+export const MAX_VITIMAS = 12
+const DO_CASO = ['medico', 'crm', 'equipe']
+const DA_VITIMA = PATIENT_KEYS.filter((k) => !DO_CASO.includes(k) && k !== 'nascimento')
+for (let n = 2; n <= MAX_VITIMAS; n++) for (const k of DA_VITIMA) PATIENT_KEYS.push(`v${n}.${k}`)
+
 const PERMITIDO = new Set(PATIENT_KEYS)
 // textarea de intercorrências em transporte longo é o campo que mais cresce;
 // 4000 caracteres é folgado para prontuário e barra abuso do endpoint
