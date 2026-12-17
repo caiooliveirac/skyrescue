@@ -128,6 +128,32 @@ Botão **Escala** na barra (tela `#escala`): a semana dos internos de medicina, 
 
 Interno é o usuário marcado com `acesso_portal` (o mesmo que libera o Painel do portal — `node scripts/acesso-portal.js <usuário> on`). Só internos ativos entram na lista de quem pode ser alocado. "Diurno" ocupa o dia inteiro: o mesmo interno não fica em Diurno e Manhã/Tarde no mesmo dia (Manhã + Tarde pode). O servidor confere tudo (`/api/escala`, tabela `escala_interno`); regras cobertas por `node server/scripts/test-escala.js`.
 
+## Origem do caso: SAMU, CER ou PULSAR
+
+No card **Local da ocorrência** um seletor diz de onde veio o acionamento: **SAMU 192** (ocorrência primária, o padrão), **CER** (Central Estadual de Regulação, que aciona o GOA para uma unidade do interior — com campos para o nº da solicitação e a unidade solicitante) ou **PULSAR** (IAM com supra). Fica em `snapshot.origemCaso` (+ `snapshot.cer`, `snapshot.pulsar`), aparece como selo na lista de casos, no PDF e no briefing do Telegram. Caso antigo, sem o campo, é SAMU. Rótulos em `src/lib/origem-caso.js`.
+
+A tela do **PULSAR** agora também abre caso: **Abrir caso PULSAR** leva o município (ou o ponto marcado), o hospital, o tempo da ambulância e a decolagem para um caso novo, com origem PULSAR e o critério "IAM com supra de ST" marcado. Nesse caso a estrada sai sem o fator de trânsito de Salvador, como na própria tela do PULSAR, para os números baterem.
+
+## Centros de referência do interior
+
+Lista passada pela regulação em 17/12/2026, em `src/lib/referencias.js` (fonte única no front): por cidade, cada hospital com **trombolítico**, **TC** e **hemodinâmica** (24 h, com restrição de dias ou inoperante) — Camaçari (HGC; HAN, em Salvador, para hemodinâmica), Jequié (HGPV), Teixeira de Freitas (HECB), Porto Seguro (HRLEM; AMES), Irecê (HRMDS), Jacobina (HRVG), Alagoinhas (HRDB; HELN) e Ribeira do Pombal (HGST). Entram na lista de hospitais da Config, no seletor de destino agrupados por cidade, nos atalhos "Centros de referência por cidade" (botões com T/TC/H), na decolagem fora da base (a aeronave que pousou em Jequié sai de lá) e na tela do PULSAR. O que cada um oferece é lido do módulo, não da Config do aparelho. **AMES** foi posto no Hospital Ames de Eunápolis (OpenStreetMap) e o **HELN** tem posição aproximada: confirmar.
+
+## Mapa: alcance de 125 e 300 km e pinos com nome
+
+Os dois mapas (operação e PULSAR) desenham anéis de **125 km** (verde) e **300 km** (âmbar), quase transparentes, em volta de **onde a aeronave decola** — a base ou a decolagem escolhida no caso (no PULSAR, "Aeronave sai de"). Botão **◎ Alcance** liga/desliga e **⤢ 300 km** enquadra o anel maior. Cada centro de referência tem pino com a **cidade em caixa alta e a sigla** escritas (e os recursos T/TC/H); de perto (zoom ≥ 9) aparece o nome inteiro do hospital. Código em `src/lib/mapa-ref.js`.
+
+## Comparativo de destinos
+
+Em **Destino e operação** (e no PULSAR, "Comparar destinos"): o mesmo paciente levado a um ou outro hospital, aéreo × terrestre lado a lado, com quanto o aéreo ganha e aviso de autonomia. Entram o destino atual, os outros da mesma referência (HGC × HAN, Dantas Bião × Litoral Norte), os compatíveis com o perfil clínico mais próximos (no PULSAR: a hemodinâmica e o trombolítico mais próximos) e os pedidos em "+ comparar com outro hospital". "usar" troca o destino. Rotas terrestres de cada hospital calculadas uma vez por ponto (`src/components/Comparativo.jsx`).
+
+## Várias vítimas na mesma ocorrência
+
+Card **Vítimas**: uma linha por vítima com rótulo curto (sem nome), cor da triagem (vermelho/amarelo/verde/preto), transporte (GOA, USA, USB, outro, não transportada, óbito no local) e destino (o do caso quando sobe no GOA). Fica em `snapshot.vitimas` — só dado operacional; lista vazia é caso de uma vítima. **Cada vítima tem a sua ficha do paciente**: a ficha continua uma por caso, e as vítimas 2–12 usam as mesmas chaves com prefixo (`v2.nome`, `v3.queixa`), então gravação por campo, caixa de saída offline, divergências e auditoria seguem iguais (whitelist em `server/src/patient-fields.js`). A ficha tem abas por vítima; o responsável pela regulação é do caso. Vítima levada pelo GOA cobra a própria ficha nas pendências. Tirar uma vítima apaga a ficha dela. Coberto por `node scripts/test-vitimas-referencias.js`.
+
+## PDF da operação
+
+Botão **PDF da operação** (card Registro) abre a impressão com tudo marcado (preset "Operação completa"): origem do acionamento, ocorrência, **vítimas**, equipe, pontuação, tempos, **comparativo de destinos**, trechos, pouso, **croqui da operação** (mapa esquemático em vetor com decolagem, cena/LZ, pouso, hospital, centros de referência e os anéis de alcance), meteorologia, cronologia, intercorrências e a **ficha de cada vítima**. O relatório para o GOA leva vítimas, comparativo e croqui (nada de ficha).
+
 ## Primeiro uso — calibrar (5 min)
 
 1. Arraste o marcador do helicóptero no mapa até a posição exata da base do GOA.

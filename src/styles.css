@@ -1657,3 +1657,148 @@ select.esc-add {
 .pz-sug .pz-goa-tag { margin-left: auto; flex: none; font-style: normal; font-size: 10.5px; font-weight: 800; letter-spacing: 0.06em; color: var(--air); border: 1px solid rgba(34, 211, 238, 0.45); border-radius: 999px; padding: 0 7px; }
 .pz-goa details.r summary { cursor: pointer; color: var(--faint); font-size: 12px; }
 .pz-goa details.r > div { margin-top: 3px; }
+
+/* ---------- centros de referência (pino com cidade e sigla) e anéis de alcance ---------- */
+.mk-ref { position: relative; width: 18px; height: 18px; }
+.mk-ref .pin {
+  width: 18px; height: 18px; border-radius: 6px; display: flex; align-items: center; justify-content: center;
+  background: #be123c; color: #fff; border: 2px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.28);
+}
+.mk-ref.sel .pin { box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.35), 0 0 0 6px rgba(34, 211, 238, 0.5); }
+.mk-ref .lbl {
+  position: absolute; left: 22px; top: -7px; white-space: nowrap; pointer-events: none;
+  display: flex; flex-direction: column; line-height: 1.1;
+  padding: 2px 6px 3px; border-radius: 6px;
+  background: rgba(6, 10, 19, 0.82); border: 1px solid rgba(244, 63, 94, 0.45);
+  color: #f8fafc; text-shadow: 0 1px 2px #000;
+}
+.mk-ref.lado-o .lbl { left: auto; right: 22px; align-items: flex-end; }
+.mk-ref.lado-s .lbl { top: 20px; left: -4px; }
+.mk-ref .lbl b { font-size: 11.5px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
+.mk-ref .lbl .sg { font-size: 10.5px; font-weight: 700; color: #fda4af; display: flex; gap: 3px; align-items: center; }
+.mk-ref .lbl em { display: none; font-style: normal; font-size: 10.5px; color: #cbd5e1; white-space: nowrap; }
+.ref-perto .mk-ref .lbl em { display: block; }
+.mk-ref .rc {
+  text-decoration: none; font-size: 8.5px; font-weight: 800; padding: 0 3px; border-radius: 3px;
+  background: rgba(52, 211, 153, 0.2); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.5);
+}
+.mk-ref .rc.warn { background: rgba(251, 191, 36, 0.18); color: #fcd34d; border-color: rgba(251, 191, 36, 0.55); }
+.mk-ref .rc.off { background: transparent; color: #94a3b8; border-color: rgba(148, 163, 184, 0.5); text-decoration: line-through; }
+.anel-rot {
+  font-size: 10.5px; font-weight: 700; white-space: nowrap; pointer-events: none;
+  padding: 1px 6px; border-radius: 999px; border: 1px solid; background: rgba(6, 10, 19, 0.7);
+  transform: translateX(-50%); display: inline-block;
+}
+.maplegend .lg-ref {
+  width: 13px; height: 13px; border-radius: 4px; flex: none; font-size: 10px; font-weight: 800; color: #fff;
+  display: inline-flex; align-items: center; justify-content: center; background: #be123c; border: 1.5px solid #fff;
+}
+.maplegend i.lg-anel { width: 11px; height: 11px; border-radius: 50%; border: 1.5px dashed; flex: none; }
+.maplegend i.lg-anel.a125 { border-color: #34d399; background: rgba(52, 211, 153, 0.12); }
+.maplegend i.lg-anel.a300 { border-color: #f59e0b; background: rgba(245, 158, 11, 0.12); }
+
+/* ---------- origem do acionamento (SAMU / CER / PULSAR) ---------- */
+.origem-caso { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+.origem-caso button {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left;
+  padding: 7px 10px; border-radius: var(--radius-sm); cursor: pointer; font: inherit;
+  background: var(--surface-2); border: 1px solid var(--line); color: var(--muted);
+}
+.origem-caso button b { font-size: 13.5px; color: var(--ink); }
+.origem-caso button small { font-size: 11px; line-height: 1.2; }
+.origem-caso button.on { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent) inset; }
+.origem-caso button.on b { color: var(--accent); }
+.origem-extra { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+.origem-extra input { flex: 1 1 180px; }
+.btn.pulsar { color: #fda4af; border-color: rgba(244, 63, 94, 0.45); background: rgba(244, 63, 94, 0.08); }
+.badge.origem-cer { background: rgba(167, 139, 250, 0.14); color: #c4b5fd; }
+.badge.origem-pulsar { background: rgba(244, 63, 94, 0.14); color: #fda4af; }
+
+/* ---------- vítimas ---------- */
+.vit-lista { display: flex; flex-direction: column; gap: 8px; }
+.vit { border: 1px solid var(--line); border-left: 4px solid var(--line-strong); border-radius: var(--radius-sm); padding: 8px 10px; background: var(--surface-2); }
+.vit.cor-vermelho { border-left-color: #ef4444; }
+.vit.cor-amarelo { border-left-color: #facc15; }
+.vit.cor-verde { border-left-color: #22c55e; }
+.vit.cor-preto { border-left-color: #0b0b0b; box-shadow: -1px 0 0 #94a3b8; }
+.vit-top { display: flex; gap: 6px; align-items: center; }
+.vit-top input { flex: 1; min-width: 0; }
+.vit-n { font-size: 13px; color: var(--accent); min-width: 26px; }
+.vit-campos { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.vit-campos select, .vit-campos input { flex: 1 1 170px; min-width: 0; }
+.vit-cores { display: flex; gap: 4px; flex: 1 1 100%; }
+.vit-cor {
+  flex: 1; font: inherit; font-size: 12px; font-weight: 700; padding: 5px 4px; border-radius: 8px; cursor: pointer;
+  background: transparent; border: 1px solid var(--line-strong); color: var(--muted);
+}
+.vit-cor.vermelho.on { background: #b91c1c; border-color: #ef4444; color: #fff; }
+.vit-cor.amarelo.on { background: #ca8a04; border-color: #facc15; color: #111; }
+.vit-cor.verde.on { background: #15803d; border-color: #22c55e; color: #fff; }
+.vit-cor.preto.on { background: #0b0b0b; border-color: #94a3b8; color: #fff; }
+.vit-abas { display: flex; flex-wrap: wrap; gap: 5px; margin: 2px 0 10px; }
+.vit-aba {
+  font: inherit; font-size: 12.5px; font-weight: 700; padding: 5px 10px; border-radius: 999px; cursor: pointer;
+  background: var(--surface-2); border: 1px solid var(--line-strong); color: var(--muted);
+}
+.vit-aba.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.vit-aba.cor-vermelho { box-shadow: inset 3px 0 0 #ef4444; }
+.vit-aba.cor-amarelo { box-shadow: inset 3px 0 0 #facc15; }
+.vit-aba.cor-verde { box-shadow: inset 3px 0 0 #22c55e; }
+.vit-aba.cor-preto { box-shadow: inset 3px 0 0 #94a3b8; }
+
+/* ---------- recursos do hospital (trombolítico, TC, hemodinâmica) ---------- */
+.cmp-rc { display: flex; flex-wrap: wrap; gap: 4px; }
+.cmp-rc i, .refs-rc i {
+  font-style: normal; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 999px;
+  background: var(--ok-soft); color: var(--ok); border: 1px solid rgba(52, 211, 153, 0.35);
+}
+.cmp-rc i.warn, .refs-rc i.warn { background: var(--warn-soft); color: var(--warn); border-color: rgba(251, 191, 36, 0.4); }
+.cmp-rc i.off, .refs-rc i.off { background: transparent; color: var(--faint); border-color: var(--line-strong); text-decoration: line-through; }
+.refs-rapidos { margin-top: 8px; }
+.refs-rapidos summary { cursor: pointer; font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.refs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px 10px; margin: 8px 0 6px; }
+.refs-cidade { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.refs-nome { font-size: 12px; font-weight: 700; color: var(--ink); flex-basis: 100%; }
+.refs-rc { display: inline-flex; gap: 2px; margin-left: 5px; }
+.refs-rc i { font-size: 9px; padding: 0 3px; border-radius: 4px; }
+
+/* ---------- comparativo de destinos ---------- */
+.cmp { display: flex; flex-direction: column; gap: 4px; container: cmp / inline-size; }
+.cmp-head, .cmp-row { display: grid; grid-template-columns: minmax(0, 1fr) 76px 82px 82px 48px; gap: 6px; align-items: center; }
+.cmp-head { font-size: 11px; font-weight: 700; color: var(--faint); text-transform: uppercase; letter-spacing: 0.04em; padding: 0 8px; }
+.cmp-head span { display: inline-flex; align-items: center; gap: 4px; }
+.cmp-row { padding: 7px 8px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--line); }
+.cmp-row.atual { border-color: var(--accent-line); background: var(--accent-soft); }
+.cmp-h { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cmp-h b { font-size: 13px; line-height: 1.25; }
+.cmp-sub { font-size: 11.5px; color: var(--muted); }
+.cmp-sub em { font-style: normal; color: var(--accent); font-weight: 700; }
+.cmp-aviso { font-size: 11.5px; color: var(--warn); }
+.cmp-t { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 13.5px; white-space: nowrap; }
+.cmp-t.melhor { color: var(--ok); }
+.cmp-t.air { color: var(--accent); }
+.cmp-t.gnd { color: #fb923c; }
+.cmp-acoes { display: flex; gap: 3px; justify-content: flex-end; }
+.cmp-add select { width: 100%; margin-top: 4px; }
+.cmp-nota { margin-top: 4px; }
+/* pela largura do próprio bloco: no painel do PULSAR ele é estreito mesmo em tela grande */
+@container cmp (max-width: 560px) {
+  .cmp-head { display: none; }
+  .cmp-row { grid-template-columns: 1fr 1fr 1fr; }
+  .cmp-h { grid-column: 1 / -1; }
+  .cmp-t::before { display: block; font-size: 10px; font-weight: 600; color: var(--faint); }
+  .cmp-row > .cmp-t:nth-of-type(2)::before { content: 'Aéreo'; }
+  .cmp-row > .cmp-t:nth-of-type(3)::before { content: 'Terrestre'; }
+  .cmp-row > .cmp-t:nth-of-type(4)::before { content: 'Aéreo ganha'; }
+  .cmp-acoes { grid-column: 1 / -1; justify-content: flex-start; }
+}
+
+/* ---------- PULSAR: decolagem, abrir caso, comparativo ---------- */
+.pz-decola { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.pz-decola label { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.pz-decola select { flex: 1 1 200px; min-width: 0; }
+.pz-abrir { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.pz-abrir .btn { background: linear-gradient(135deg, #e11d48, #f43f5e); border-color: #f43f5e; color: #fff; }
+.pz-abrir .small { flex: 1 1 240px; }
+.pz-cmp-t { font-weight: 800; font-size: 14px; margin-bottom: 8px; }

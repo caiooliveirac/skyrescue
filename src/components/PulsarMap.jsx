@@ -8,6 +8,8 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { posicaoEm } from '../lib/pulsar.js'
 import { fmtMin, haversineKm, minDistToLineM } from '../lib/geo.js'
+import { HOSPITAIS_REF } from '../lib/referencias.js'
+import { desenharAneis, refIcon, refTooltip, vigiarZoom } from '../lib/mapa-ref.js'
 
 const ESRI_DARK = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'
 const ESRI_LABELS = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}'
@@ -24,6 +26,7 @@ const icone = (html, size) => L.divIcon({ className: 'mk', html, iconSize: [size
 const baseIcon = () => icone(`<div class="mk-base">${heliSvg()}</div>`, 34)
 const poloIcon = () => icone(`<div class="pz-polo">${ambSvg()}</div>`, 28)
 const hospIcon = (heli) => icone(`<div class="mk-hosp ${heli ? 'heli' : 'noheli'} sel">${crossSvg}${heli ? '<span class="hbadge">H</span>' : ''}</div>`, 26)
+const originIcon = () => icone('<div class="mk-origin">▲</div>', 24)
 const sceneIcon = () => icone('<div class="mk-scene"><span class="ring"></span><span class="core"></span></div>', 34)
 const runnerIcon = (kind) => icone(`<div class="pz-runner ${kind}">${kind === 'air' ? heliSvg(16) : ambSvg(15)}</div>`, 30)
 const tagIcon = (kind, text) =>
@@ -56,7 +59,7 @@ function lugarDoRotulo(trechos, aereo, marcadores = []) {
 
 const DURACAO_CORRIDA_MS = 6000
 
-export default function PulsarMap({ base, scene, hospital, polo, rotaPolo, rotaHosp, mission, corrida, onMapClick }) {
+export default function PulsarMap({ base, origem = null, scene, hospital, polo, rotaPolo, rotaHosp, mission, corrida, onMapClick }) {
   const divRef = useRef(null)
   const mapRef = useRef(null)
   const layRef = useRef(null)
@@ -81,6 +84,7 @@ export default function PulsarMap({ base, scene, hospital, polo, rotaPolo, rotaH
     m.on('click', (e) => clickRef.current && clickRef.current(e.latlng.lat, e.latlng.lng))
     layRef.current = L.layerGroup().addTo(m)
     runRef.current = L.layerGroup().addTo(m)
+    vigiarZoom(m)
     mapRef.current = m
     // o mapa nasce dentro de uma tela que ainda está montando: confere o tamanho
     const t = setTimeout(() => m.invalidateSize(), 120)
@@ -100,8 +104,21 @@ export default function PulsarMap({ base, scene, hospital, polo, rotaPolo, rotaH
     const lay = layRef.current
     if (!m || !lay) return
     lay.clearLayers()
+    // de onde a aeronave sai: a base, ou onde ela está (deixou paciente num
+    // centro de referência); os anéis de 125/300 km ficam em volta desse ponto
+    const de = origem || base
+    desenharAneis(lay, de)
+    // centros de referência sempre no mapa, com cidade e sigla escritas
+    for (const r of HOSPITAIS_REF) {
+      L.marker([r.lat, r.lon], { icon: refIcon(r, hospital && Math.abs(hospital.lat - r.lat) < 1e-4 && Math.abs(hospital.lon - r.lon) < 1e-4), zIndexOffset: 150 })
+        .bindTooltip(refTooltip(r)).addTo(lay)
+    }
     L.marker([base.lat, base.lon], { icon: baseIcon(), zIndexOffset: 400 })
-      .bindTooltip(`${esc(base.name)}<br><small>decolagem do GOA</small>`).addTo(lay)
+      .bindTooltip(`${esc(base.name)}<br><small>${origem ? 'base do GOA' : 'decolagem do GOA'}</small>`).addTo(lay)
+    if (origem) {
+      L.marker([origem.lat, origem.lon], { icon: originIcon(), zIndexOffset: 450 })
+        .bindTooltip(`${esc(origem.name)}<br><small>a aeronave sai daqui</small>`).addTo(lay)
+    }
     // enquadrar: com um zoom animado em curso o Leaflet ignora o pedido novo
     // (trocar de município rápido deixava o mapa no enquadramento velho) —
     // espera o fim do zoom e enquadra
@@ -116,11 +133,11 @@ export default function PulsarMap({ base, scene, hospital, polo, rotaPolo, rotaH
 
     // aéreo: base → paciente → hospital (retas, como no cálculo)
     if (hospital) {
-      L.polyline([[base.lat, base.lon], [scene.lat, scene.lon], [hospital.lat, hospital.lon]], {
+      L.polyline([[de.lat, de.lon], [scene.lat, scene.lon], [hospital.lat, hospital.lon]], {
         color: '#22d3ee', weight: 3.5, opacity: 0.95, dashArray: '9 8', lineCap: 'round',
       }).addTo(lay)
     } else {
-      L.polyline([[base.lat, base.lon], [scene.lat, scene.lon]], { color: '#22d3ee', weight: 3, opacity: 0.7, dashArray: '9 8' }).addTo(lay)
+      L.polyline([[de.lat, de.lon], [scene.lat, scene.lon]], { color: '#22d3ee', weight: 3, opacity: 0.7, dashArray: '9 8' }).addTo(lay)
     }
 
     // terrestre: polo → paciente → hospital pela estrada (contorno escuro por baixo)
@@ -133,10 +150,10 @@ export default function PulsarMap({ base, scene, hospital, polo, rotaPolo, rotaH
     // tempos escritos no próprio caminho: aéreo no meio da perna que sai da
     // base; terrestre no trecho de estrada mais longe da linha aérea
     if (mission?.airTotal != null) {
-      L.marker(meioReta(base, scene), { icon: tagIcon('air', `${heliSvg(13)} ${fmtMin(mission.airTotal)}`), interactive: false, zIndexOffset: 200 }).addTo(lay)
+      L.marker(meioReta(de, scene), { icon: tagIcon('air', `${heliSvg(13)} ${fmtMin(mission.airTotal)}`), interactive: false, zIndexOffset: 200 }).addTo(lay)
     }
     if (mission?.ground?.total != null) {
-      const at = lugarDoRotulo(gnd, hospital ? [base, scene, hospital] : [base, scene], [scene, hospital, polo])
+      const at = lugarDoRotulo(gnd, hospital ? [de, scene, hospital] : [de, scene], [scene, hospital, polo])
       if (at) L.marker(at, { icon: tagIcon('gnd', `${ambSvg(12)} ${fmtMin(mission.ground.total)}`), interactive: false, zIndexOffset: 200 }).addTo(lay)
     }
 
@@ -151,7 +168,7 @@ export default function PulsarMap({ base, scene, hospital, polo, rotaPolo, rotaH
     L.marker([scene.lat, scene.lon], { icon: sceneIcon(), zIndexOffset: 600 }).bindTooltip('Paciente').addTo(lay)
 
     // enquadra quando os pontos mudam (não a cada rota que chega)
-    const pts = [[base.lat, base.lon], [scene.lat, scene.lon]]
+    const pts = [[de.lat, de.lon], [scene.lat, scene.lon]]
     if (hospital) pts.push([hospital.lat, hospital.lon])
     if (polo) pts.push([polo.lat, polo.lon])
     const key = pts.map((p) => p.map((v) => v.toFixed(3)).join(',')).join('|')
@@ -159,7 +176,7 @@ export default function PulsarMap({ base, scene, hospital, polo, rotaPolo, rotaH
       fitRef.current = key
       enquadrar(() => { if (fitRef.current === key) m.fitBounds(L.latLngBounds(pts), { padding: [46, 46], maxZoom: 11 }) })
     }
-  }, [base, scene, hospital, polo, rotaPolo, rotaHosp, mission])
+  }, [base, origem, scene, hospital, polo, rotaPolo, rotaHosp, mission])
 
   // corrida: os dois veículos andam na mesma escala de tempo
   useEffect(() => {

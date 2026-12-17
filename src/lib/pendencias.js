@@ -8,14 +8,15 @@
 //
 // `onde` = tela do celular em que o item se resolve (ver VIEWS no App).
 // ------------------------------------------------------------------
-import { PATIENT_SECTIONS } from './patient.js'
+import { PATIENT_SECTIONS, chaveVitima, CASO_KEYS } from './patient.js'
+import { vitimasDoCaso, nomeVitima } from './vitimas.js'
 import { MILESTONES } from '../components/Tracking.jsx'
 import { CREW_SLOTS, slotNome } from './crew.js'
 
 const vazio = (v) => String(v ?? '').trim() === ''
 export const REQ_PACIENTE = PATIENT_SECTIONS.flatMap((s) => s.fields.filter((f) => f.req))
 
-export function pendencias({ scene, hits, gates, gateJust, patient, events, crew }) {
+export function pendencias({ scene, hits, gates, gateJust, patient, events, crew, vitimas }) {
   const out = []
   if (!scene) out.push({ id: 'cena', label: 'Local da ocorrência', onde: 'caso' })
   if (!hits.length) out.push({ id: 'criterios', label: 'Critérios de gravidade (nenhum marcado)', onde: 'caso' })
@@ -26,6 +27,14 @@ export function pendencias({ scene, hits, gates, gateJust, patient, events, crew
   }
   for (const f of REQ_PACIENTE) {
     if (vazio(patient?.[f.k])) out.push({ id: 'p_' + f.k, label: `Paciente: ${f.label}`, onde: 'paciente' })
+  }
+  // as outras vítimas que subiram no GOA também precisam de ficha documentada
+  for (const v of vitimasDoCaso(vitimas)) {
+    if (v.n === 1 || v.transporte !== 'goa') continue
+    for (const f of REQ_PACIENTE) {
+      if (CASO_KEYS.includes(f.k)) continue
+      if (vazio(patient?.[chaveVitima(v.n, f.k)])) out.push({ id: `p${v.n}_${f.k}`, label: `Paciente: ${nomeVitima(v)} — ${f.label}`, onde: 'paciente' })
+    }
   }
   // horários só são cobrados depois que houve acionamento — caso que ficou no
   // terrestre não tem voo para documentar

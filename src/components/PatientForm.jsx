@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { PATIENT_SECTIONS } from '../lib/patient.js'
 import { acharNoCadastro } from '../lib/crew.js'
+import { nomeVitima } from '../lib/vitimas.js'
 
 // Ficha do paciente na tela do médico logado. Mora no servidor, com espelho
 // neste aparelho para funcionar sem rede (ver src/lib/patient.js e outbox.js).
@@ -68,13 +69,27 @@ function MedicoDoInterno({ f, patient, onChange, roster, onRosterAdd, assinante 
   )
 }
 
-export default function PatientForm({ patient, onChange, sync, soLocal, onEnviar, enviando, faltam = [], aviso = null, interno = false, roster = [], onRosterAdd, assinante = { ok: true } }) {
+// `vitimas`/`vitimaSel`: com mais de uma vítima no caso, abas escolhem de quem é
+// a ficha na tela (o App entrega `patient` já como a ficha daquela vítima)
+export default function PatientForm({ patient, onChange, sync, soLocal, onEnviar, enviando, faltam = [], aviso = null, interno = false, roster = [], onRosterAdd, assinante = { ok: true }, vitimas = [], vitimaSel = 1, onVitima, temFicha = () => false }) {
+  const varias = vitimas.length > 1
   return (
     <div className="card" id="v-paciente">
       <h2>
         Ficha do paciente <span className="badge info">prontuário</span>
+        {varias && <span className="badge">vítima {vitimaSel}</span>}
         {sync?.err && <span className="badge warn" title={sync.err}>sem gravar</span>}
       </h2>
+      {varias && (
+        <div className="vit-abas" role="tablist" aria-label="Vítima">
+          {vitimas.map((v) => (
+            <button key={v.n} role="tab" aria-selected={v.n === vitimaSel} className={'vit-aba' + (v.n === vitimaSel ? ' on' : '') + (v.cor ? ' cor-' + v.cor : '')}
+              onClick={() => onVitima?.(v.n)} title={nomeVitima(v)}>
+              V{v.n}{v.rotulo ? ` · ${v.rotulo}` : ''}{temFicha(v.n) ? ' ✓' : ''}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="small" style={{ marginBottom: 10 }}>
         Preenchimento para o <b>prontuário exportável</b> (PDF assinável no gov.br). A ficha é
         gravada <b>no servidor do GOA</b>, junto do caso: quem estiver acompanhando a ocorrência vê o que
@@ -103,7 +118,7 @@ export default function PatientForm({ patient, onChange, sync, soLocal, onEnviar
           </div>
         </div>
       )}
-      {PATIENT_SECTIONS.map((s) => (
+      {PATIENT_SECTIONS.filter((s) => vitimaSel === 1 || s.id !== 'autor').map((s) => (
         <div key={s.id} style={{ marginBottom: 6 }}>
           <div className="groupname">{s.title}</div>
           <div className="pfgrid">
@@ -115,6 +130,7 @@ export default function PatientForm({ patient, onChange, sync, soLocal, onEnviar
           </div>
         </div>
       ))}
+      {vitimaSel > 1 && <div className="small">O responsável pela regulação (médico e CRM) é o mesmo para todas as vítimas — fica na ficha da vítima 1.</div>}
     </div>
   )
 }

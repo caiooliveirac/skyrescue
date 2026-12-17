@@ -333,6 +333,9 @@ app.get('/api/cases', allowService, async (_req, res) => {
             c.air_total_min, c.ground_total_min, c.delta_min, c.gates_ok,
             c.created_at, c.updated_at,
             c.snapshot->>'caseTag' AS case_tag, c.snapshot->'scenePlace' AS scene_place,
+            -- origem do acionamento (SAMU, CER, PULSAR) e quantas vítimas
+            c.snapshot->>'origemCaso' AS origem_caso,
+            CASE WHEN jsonb_typeof(c.snapshot->'vitimas') = 'array' THEN jsonb_array_length(c.snapshot->'vitimas') ELSE 1 END AS n_vitimas,
             -- ocorrências emendadas: o app sugere decolar de onde o caso
             -- anterior pousou (ver src/lib/origem.js)
             c.snapshot->'landingPoint' AS landing_point,

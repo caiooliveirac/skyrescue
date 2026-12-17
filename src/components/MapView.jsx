@@ -5,6 +5,8 @@ import GoogleMutant from 'leaflet.gridlayer.googlemutant'
 import { loadGoogleMaps, googleAuthFailed, onGoogleAuthFailure, watchMutant } from '../lib/gmaps.js'
 import { HELIPAD_CATALOG } from '../data/helipads-catalog.js'
 import { haversineKm } from '../lib/geo.js'
+import { refDe } from '../lib/referencias.js'
+import { desenharAneis, refIcon, refTooltip, vigiarZoom } from '../lib/mapa-ref.js'
 
 // camadas base disponíveis
 // CARTO passou a exigir chave de API nos basemaps (tiles vêm com "API KEY
@@ -82,7 +84,7 @@ const lzIcon = (letter, suitKey, sel, isHeli, locked) =>
 export default function MapView({
   cfg, scene, origin, hospitalId, landingHelipad, lz, lzPoint, lzLocked, obstacles, route, transferRoute,
   mode, showObs, showPads = true, communityLz, aircraft, focus, baseLayer = 'dark', googleKey = '',
-  onPointClick, photoCounts,
+  onPointClick, photoCounts, aneis = true, alcanceTs = 0,
   onMapClick,
 }) {
   const divRef = useRef(null)
@@ -106,6 +108,7 @@ export default function MapView({
     const m = L.map(divRef.current, { zoomControl: true, rotateControl: false }).setView([cfg.base.lat, cfg.base.lon], 10)
     m.on('click', (e) => clickRef.current && clickRef.current(e.latlng.lat, e.latlng.lng, modeRef.current))
     layerRef.current = L.layerGroup().addTo(m)
+    vigiarZoom(m)
     mapRef.current = m
     return () => m.remove()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -187,6 +190,15 @@ export default function MapView({
     }
   }, [baseLayer, googleKey])
 
+  // "Alcance": enquadra o anel de 300 km em volta da decolagem
+  useEffect(() => {
+    const m = mapRef.current
+    if (!alcanceTs || !m) return
+    const c = origin || cfg.base
+    m.fitBounds(L.latLng(c.lat, c.lon).toBounds(2 * 300_000), { padding: [10, 10] })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [alcanceTs])
+
   // voar até um ponto (ex.: LZ escolhida na lista)
   useEffect(() => {
     if (focus && mapRef.current) mapRef.current.flyTo([focus.lat, focus.lon], Math.max(mapRef.current.getZoom(), 15), { duration: 0.8 })
@@ -197,6 +209,9 @@ export default function MapView({
     const lay = layerRef.current
     if (!m || !lay) return
     lay.clearLayers()
+
+    // alcance: anéis de 125 e 300 km em volta de onde a aeronave decola
+    if (aneis) desenharAneis(lay, origin || cfg.base)
 
     // base
     L.marker([cfg.base.lat, cfg.base.lon], { icon: baseIcon(), zIndexOffset: 500 })
@@ -229,6 +244,16 @@ export default function MapView({
     // hospitais
     for (const h of cfg.hospitals) {
       const sel = h.id === hospitalId
+      // centro de referência: pino com a cidade e o hospital escritos
+      const ref = refDe(h.id)
+      if (ref) {
+        withPhotos(
+          L.marker([h.lat, h.lon], { icon: refIcon(ref, sel), zIndexOffset: sel ? 400 : 120 })
+            .bindTooltip(refTooltip(ref) + '<br><small>toque para ver/pôr foto</small>'),
+          `hosp/${h.id}`, h.name, `Centro de referência · ${ref.cidade}`, !!h.heliponto
+        ).addTo(lay)
+        continue
+      }
       withPhotos(
         L.marker([h.lat, h.lon], {
           icon: hospIcon(sel, h.heliponto),
@@ -419,7 +444,7 @@ export default function MapView({
         m.fitBounds(b.pad(0.18))
       }
     }
-  }, [cfg, scene, origin, hospitalId, landingHelipad, lz, lzPoint, lzLocked, obstacles, route, transferRoute, showObs, showPads, communityLz, aircraft, photoCounts])
+  }, [cfg, scene, origin, hospitalId, landingHelipad, lz, lzPoint, lzLocked, obstacles, route, transferRoute, showObs, showPads, communityLz, aircraft, photoCounts, aneis])
 
   return (
     <>
@@ -433,9 +458,11 @@ export default function MapView({
         <span><b className="lg-pad apoio">H</b> heliponto de apoio</span>
         <span><b className="lg-pad anac">H</b> heliponto ANAC</span>
         <span><b className="lg-pad comm">H</b> sugestão da comunidade (a validar)</span>
+        <span><b className="lg-ref">+</b> centro de referência (T trombolítico · TC · H hemodinâmica)</span>
         <span><b className="lg-samu">S</b> base SAMU (ambulância)</span>
         <span><b className="lg-acft">➤</b> GOA em voo (ao vivo)</span>
         {origin && <span><b className="lg-origin">▲</b> decolagem fora da base</span>}
+        {aneis && <span><i className="lg-anel a125" /> 125 km · <i className="lg-anel a300" /> 300 km da decolagem</span>}
         <span><i className="lg-line air" /> voo base → cena</span>
         <span><i className="lg-line air dash" /> voo cena → destino</span>
         <span><i className="lg-line gnd" /> ambulância cena → hospital</span>

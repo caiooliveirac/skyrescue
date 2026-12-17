@@ -56,13 +56,12 @@
     },
     {
       "id": "jequie",
-      "nome": "Referência PULSAR em Jequié (HGPV, a confirmar)",
+      "nome": "Hospital Geral Prado Valadares",
       "municipio": "Jequié",
       "lat": -13.854,
       "lon": -40.0791,
       "heliponto": false,
-      "nota": "O slide não diz o hospital; posição do HGPV, a confirmar.",
-      "obs": "Hospital Geral Prado Valadares, Rua São Cristóvão, Centro — o hospital estadual de referência de Jequié. Confirmar se é ele a referência PULSAR e o nome a exibir."
+      "obs": "Rua São Cristóvão, Centro. Confirmado pela regulação em 17/12/2026 como a referência de Jequié (trombolítico, TC e hemodinâmica 24 h)."
     }
   ],
   "referencias": [

@@ -190,6 +190,17 @@ function briefingHtml(caseRow, snap) {
   L.push(`🚁 <b>MISSÃO — Caso ${esc(snap.id || caseRow.id)}${snap.caseTag ? ` · ${esc(snap.caseTag)}` : ''}</b>`)
   const score = snap.scoreTotal != null ? `Score ${snap.scoreTotal}${snap.band ? ` (${esc(snap.band)})` : ''}` : null
   if (score || snap.recommendation) L.push([score, esc(snap.recommendation)].filter(Boolean).join(' · '))
+  // quem acionou (CER, PULSAR) e quantas vítimas — o resto do briefing é o voo
+  if (snap.origemCaso === 'cer') {
+    L.push(`📞 <b>Origem</b>: CER${snap.cer?.numero ? ` · solicitação ${esc(snap.cer.numero)}` : ''}${snap.cer?.unidade ? ` · ${esc(snap.cer.unidade)}` : ''}`)
+  } else if (snap.origemCaso === 'pulsar') {
+    L.push(`📞 <b>Origem</b>: PULSAR (IAM com supra)${snap.pulsar?.municipio ? ` · ${esc(snap.pulsar.municipio)}` : ''}`)
+  }
+  const vits = Array.isArray(snap.vitimas) ? snap.vitimas : []
+  if (vits.length > 1) {
+    const noGoa = vits.filter((v) => v.transporte === 'goa').map((v) => `V${v.n}`)
+    L.push(`👥 <b>Vítimas</b>: ${vits.length}${noGoa.length ? ` · no GOA: ${noGoa.join(', ')}` : ''}`)
+  }
   if (snap.sceneLabel || snap.scene) {
     const maps = snap.scene ? ` — <a href="${mapsLink(snap.scene)}">Maps</a>` : ''
     L.push(`📍 <b>Cena</b>: ${esc(snap.sceneLabel || 'ponto marcado')}${maps}`)

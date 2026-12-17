@@ -25,7 +25,13 @@ import * as outbox from './lib/outbox.js'
 import SyncBadge from './components/SyncBadge.jsx'
 import PatientConflicts from './components/PatientConflicts.jsx'
 import { makeDraftSaver, readDraft, draftWorthKeeping } from './lib/draft.js'
-import { idadeTexto, emptyPatient, readPatient, readMirror, savePatient, clearPatient, movePatient, migrateLegacyPatient, PATIENT_KEYS, patientWorthKeeping } from './lib/patient.js'
+import { idadeTexto, emptyPatient, readPatient, readMirror, savePatient, clearPatient, movePatient, migrateLegacyPatient, PATIENT_KEYS, patientWorthKeeping, fichaDaVitima, chaveVitima, vitimaTemFicha, VITIMA_KEYS, CASO_KEYS } from './lib/patient.js'
+import { vitimasDoCaso, nomeVitima, resumoVitimas, linhaVitima } from './lib/vitimas.js'
+import { CENTROS, refDe, recursosChips, candidatosComparar } from './lib/referencias.js'
+import Vitimas from './components/Vitimas.jsx'
+import Comparativo, { useRotas } from './components/Comparativo.jsx'
+import { REQ_PACIENTE } from './lib/pendencias.js'
+import { ORIGENS_CASO, origemCasoCurto } from './lib/origem-caso.js'
 import ConfigModal from './components/ConfigModal.jsx'
 import SamuContactsModal from './components/SamuContacts.jsx'
 import ChecklistGoaModal from './components/ChecklistGoa.jsx'
@@ -90,7 +96,7 @@ const go = (v) => { location.hash = v }
 // nome da faixa meteo no aviso de mudança
 const WX_NOME = { ok: 'favorável', warn: 'marginal', fail: 'desfavorável', unknown: 'sem dado' }
 
-export default function App({ user, onLogout, onRelogin, onPulsar }) {
+export default function App({ user, onLogout, onRelogin, onPulsar, casoPulsar }) {
   const [cfg, setCfg] = useState(loadCfg)
   const [showCfg, setShowCfg] = useState(false)
   const [showSamus, setShowSamus] = useState(false)
@@ -129,6 +135,19 @@ export default function App({ user, onLogout, onRelogin, onPulsar }) {
   // ficha do paciente (PII) — vive só no cliente, nunca no snapshot do servidor
   const [patient, setPatient] = useState(emptyPatient)
   const updatePatient = (k, v) => setPatient((p) => ({ ...p, [k]: v }))
+
+  // origem do acionamento e dados da central que pediu (sem dado de paciente)
+  const [origemCaso, setOrigemCaso] = useState('samu')
+  const [cer, setCer] = useState({})        // {numero, unidade} — solicitação da CER
+  const [pulsarInfo, setPulsarInfo] = useState(null) // {municipio, ibge, regiao, ambulancia} — veio da tela PULSAR
+  // várias vítimas na mesma ocorrência (lib/vitimas.js); [] = uma só
+  const [vitimas, setVitimas] = useState([])
+  const [vitimaSel, setVitimaSel] = useState(1) // de quem é a ficha na tela
+  // comparativo de destino: hospitais pedidos à mão além dos automáticos
+  const [cmpExtra, setCmpExtra] = useState([])
+  // anéis de 125/300 km em volta da decolagem; alcanceTs enquadra o de 300
+  const [showAneis, setShowAneis] = useState(true)
+  const [alcanceTs, setAlcanceTs] = useState(0)
 
   // checklist
   const [manualChecked, setManualChecked] = useState({})
@@ -311,6 +330,16 @@ export default function App({ user, onLogout, onRelogin, onPulsar }) {
   // Config + o hospital avulso do caso: é o que o mapa enxerga
   const cfgRun = useMemo(() => (hospitals === cfg.hospitals ? cfg : { ...cfg, hospitals }), [cfg, hospitals])
   const hospital = hospitals.find((h) => h.id === hospitalId) || null
+  const escolherDestino = (id) => { setHospitalId(id); setLandingSel('auto') }
+  // seletor de destino: Salvador/RMS, depois os centros de referência por
+  // cidade (o HAN aparece nos dois: fica em Salvador e é a hemodinâmica de Camaçari)
+  const gruposDestino = useMemo(() => {
+    const g = [{ grupo: 'Salvador, RMS e outros', itens: hospitals.filter((h) => !h.avulso && (!refDe(h.id) || refDe(h.id).cidade === 'Salvador')) }]
+    for (const c of CENTROS) g.push({ grupo: `Referência ${c.grupo}`, itens: c.hospitais.map((r) => hospitals.find((h) => h.id === r.id)).filter(Boolean) })
+    const buscados = hospitals.filter((h) => h.avulso)
+    if (buscados.length) g.push({ grupo: 'Buscado neste caso', itens: buscados })
+    return g.filter((x) => x.itens.length)
+  }, [hospitals])
 
   // a topbar pode quebrar em 2 linhas — o offset da faixa sticky segue a altura real
   useEffect(() => {
@@ -474,10 +503,17 @@ export default function App({ user, onLogout, onRelogin, onPulsar }) {
   // sem ETA digitado, usa a melhor rota calculada base SAMU → cena — a
   // comparação terrestre × aéreo sai completa sem depender de estimativa manual
   const ambAuto = ambEta === '' && ambSug?.length ? ambSug[0] : null
+  // caso do PULSAR (interior): estrada sem o fator de trânsito de Salvador —
+  // o mesmo critério da tela do PULSAR, para os números baterem com os de lá
+  const cfgCalc = useMemo(
+    () => (origemCaso === 'pulsar' ? { ...cfg, ground: { ...cfg.ground, trafficFactor: 1 } } : cfg),
+    [cfg, origemCaso]
+  )
+  const ambEtaNum = ambEta !== '' ? Number(ambEta) : ambAuto ? ambAuto.min : null
   const mission = useMemo(
     () =>
       computeMission({
-        cfg,
+        cfg: cfgCalc,
         scene,
         origin,
         hospital,
@@ -485,9 +521,9 @@ export default function App({ user, onLogout, onRelogin, onPulsar }) {
         landingHelipad,
         groundRoute: route,
         transferRoute: xferRoute,
-        ambulanceEtaMin: ambEta !== '' ? Number(ambEta) : ambAuto ? ambAuto.min : null,
+        ambulanceEtaMin: ambEtaNum,
       }),
-    [cfg, scene, origin, hospital, lzPoint, landingHelipad, route, xferRoute, ambEta, ambAuto]
+    [cfgCalc, scene, origin, hospital, lzPoint, landingHelipad, route, xferRoute, ambEtaNum]
   )
   const autos = useMemo(() => autoChecks(mission), [mission])
 
@@ -609,6 +645,48 @@ export default function App({ user, onLogout, onRelogin, onPulsar }) {
     return t
     // eslint-disable-next-line
   }, [manualChecked, autoOverrides, autos])
+
+  // ---------- comparativo de destino ----------
+  // O mesmo paciente levado a outro hospital: os compatíveis com o perfil
+  // marcado mais próximos, os da mesma referência (HGC × HAN) e os pedidos à
+  // mão. Mesma decolagem, LZ e ambulância; muda o hospital.
+  const candidatosCmp = useMemo(
+    () => candidatosComparar({ scene, atual: hospital, hospitals, tags: [...wantedTags], extras: cmpExtra }),
+    [scene, hospital, hospitals, wantedTags, cmpExtra]
+  )
+  const rotasCmp = useRotas(scene, candidatosCmp.filter((h) => h.id !== hospital?.id), cfg.map?.googleKey)
+  const linhasCmp = useMemo(() => candidatosCmp.map((h) => {
+    const atual = h.id === hospital?.id
+    const rr = atual ? (route ? { r: route } : routeErr ? { err: routeErr } : null) : rotasCmp[h.id]
+    const m = atual ? mission : computeMission({
+      cfg: cfgCalc, scene, origin, hospital: h,
+      lzPoint: lzPoint ? { lat: lzPoint.lat, lon: lzPoint.lon } : null,
+      landingHelipad: hospitalHelipads(cfg, h)[0] || null,
+      groundRoute: rr?.r || null, transferRoute: null, ambulanceEtaMin: ambEtaNum,
+    })
+    const ref = refDe(h.id)
+    const autonomia = m ? rangeCheck(m.missionKm, cfg.aircraft).status : null
+    return {
+      id: h.id, atual, extra: cmpExtra.includes(h.id),
+      nome: ref ? `${ref.sigla} · ${h.name}` : h.name,
+      sub: ref ? ref.cidade : h.heliponto ? 'heliponto próprio' : 'sem heliponto (transbordo)',
+      recursos: ref?.recursos || null,
+      air: m?.airTotal ?? null, gnd: m?.ground?.total ?? null,
+      gndCarregando: !rr && ambEtaNum != null, gndErro: rr?.err,
+      aviso: autonomia === 'fail' ? 'além da autonomia (ida e volta)' : autonomia === 'warn' ? 'autonomia no limite' : null,
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [candidatosCmp, rotasCmp, hospital, route, routeErr, mission, cfgCalc, scene, origin, lzPoint, ambEtaNum, cmpExtra])
+  const opcoesCmp = useMemo(() => {
+    const fora = (h) => !candidatosCmp.some((x) => x.id === h.id)
+    return [
+      { grupo: 'Salvador e RMS', itens: hospitals.filter((h) => !refDe(h.id) && !h.avulso && fora(h)).map((h) => ({ id: h.id, nome: h.name })) },
+      ...CENTROS.map((c) => ({
+        grupo: `Referência ${c.grupo}`,
+        itens: c.hospitais.filter((r) => hospitals.some((h) => h.id === r.id) && fora(r)).map((r) => ({ id: r.id, nome: `${r.sigla} — ${r.name}` })),
+      })),
+    ].filter((g) => g.itens.length)
+  }, [hospitals, candidatosCmp])
 
   // ---------- alertas ----------
   const alerts = useMemo(
@@ -859,7 +937,7 @@ export default function App({ user, onLogout, onRelogin, onPulsar }) {
   const CAMPOS_VIVOS = [
     'id', 'scene', 'sceneLabel', 'scenePlace', 'notes', 'hospitalId', 'hospitalCustom', 'landingSel', 'ambEta',
     'manualChecked', 'autoOverrides', 'critTexts', 'gateManual', 'gateOverrides', 'gateJust', 'lzSelId', 'manualLz',
-    'intercorrencias', 'lzLock', 'origin', 'crew',
+    'intercorrencias', 'lzLock', 'origin', 'crew', 'origemCaso', 'cer', 'pulsar', 'vitimas', 'comparar',
   ]
   // calculados por cada tela a partir da SUA Config; viajam junto na gravação
   // (alimentam a lista de casos e o relatório) mas nunca disparam gravação
@@ -878,6 +956,7 @@ export default function App({ user, onLogout, onRelogin, onPulsar }) {
     gateManual: setGateManual, gateOverrides: setGateOverrides, gateJust: setGateJust,
     lzSelId: setLzSelId, manualLz: setManualLz, intercorrencias: setIntercorrencias,
     lzLock: setLzLock, origin: setOrigin, crew: setCrew,
+    origemCaso: setOrigemCaso, cer: setCer, pulsar: setPulsarInfo, vitimas: setVitimas, comparar: setCmpExtra,
   }
   const ROTULOS = {
     id: 'identificador', scene: 'local da ocorrência', sceneLabel: 'local da ocorrência', scenePlace: 'local da ocorrência',
@@ -886,6 +965,7 @@ export default function App({ user, onLogout, onRelogin, onPulsar }) {
     gateManual: 'condições operacionais', gateOverrides: 'condições operacionais', gateJust: 'condições operacionais',
     lzSelId: 'LZ escolhida', manualLz: 'LZ escolhida', intercorrencias: 'intercorrências',
     lzLock: 'LZ fixada', origin: 'local de decolagem', crew: 'aeronave e equipe',
+    origemCaso: 'origem do acionamento', cer: 'solicitação da CER', pulsar: 'dados do PULSAR', vitimas: 'vítimas', comparar: 'comparativo de destino',
   }
   // vazio de cada campo: input controlado do React não aceita null
   const VAZIO = {
@@ -893,6 +973,7 @@ export default function App({ user, onLogout, onRelogin, onPulsar }) {
     hospitalId: cfg.hospitals[0]?.id || '', hospitalCustom: null, scene: null, lzSelId: null, manualLz: null,
     manualChecked: {}, autoOverrides: {}, critTexts: {}, gateManual: {}, gateOverrides: {}, gateJust: {}, intercorrencias: [],
     lzLock: null, origin: null, crew: {},
+    origemCaso: 'samu', cer: {}, pulsar: null, vitimas: [], comparar: [],
   }
   const clientIdRef = useRef(Math.random().toString(36).slice(2, 10) + Date.now().toString(36))
   const ultimoSalvoRef = useRef(null)   // assinatura viva que já está no servidor
@@ -1056,6 +1137,7 @@ export default function App({ user, onLogout, onRelogin, onPulsar }) {
     hospitalCustom: hospital && !ehPadrao(hospital, DEFAULTS.hospitals) ? hospitalParaCaso(hospital) : null,
     manualChecked, autoOverrides, critTexts, gateManual, gateOverrides, gateJust, caseTag: tag,
     lzSelId, manualLz, events, intercorrencias, lzLock, origin, crew,
+    origemCaso, cer, pulsar: pulsarInfo, vitimas, comparar: cmpExtra,
     // ponto de encontro nomeado p/ o bot da missão (lzSelId sozinho não
     // resolve fora do app: o candidato vem do Overpass e não fica no snapshot)
     lzPoint: lzPoint ? { name: lzRotulo(lzPoint), lat: lzPoint.lat, lon: lzPoint.lon } : null,
@@ -1476,6 +1558,8 @@ export default function App({ user, onLogout, onRelogin, onPulsar }) {
     setGateManual(c.gateManual || {}); setGateOverrides(c.gateOverrides || {}); setGateJust(c.gateJust || {})
     setLzSelId(c.lzSelId || null); setManualLz(c.manualLz || null); setEvents(c.events || {})
     setLzLock(c.lzLock || null); setOrigin(c.origin || null); setCrew(c.crew || {})
+    setOrigemCaso(c.origemCaso || 'samu'); setCer(c.cer || {}); setPulsarInfo(c.pulsar || null)
+    setVitimas(Array.isArray(c.vitimas) ? c.vitimas : []); setVitimaSel(1); setCmpExtra(Array.isArray(c.comparar) ? c.comparar : [])
     setIntercorrencias(Array.isArray(c.intercorrencias) ? c.intercorrencias : []); setWxChange(null)
     // congela a avaliação na hora original do caso (casos antigos, sem refAt,
     // caem no ts da gravação)
@@ -1555,9 +1639,39 @@ export default function App({ user, onLogout, onRelogin, onPulsar }) {
 
   // o que falta para o caso ficar documentado (não bloqueia nada — ver lib/pendencias.js)
   const pend = pendencias({
-    scene, hits: Object.values(score.perSection).flatMap((s) => s.hits), gates, gateJust, patient, events, crew,
+    scene, hits: Object.values(score.perSection).flatMap((s) => s.hits), gates, gateJust, patient, events, crew, vitimas,
   })
   const faltamPaciente = pend.filter((p) => p.onde === 'paciente').map((p) => ({ label: p.label.replace('Paciente: ', '') }))
+
+  // ---------- vítimas e a ficha de cada uma ----------
+  const listaVitimas = vitimasDoCaso(vitimas)
+  const vitimaAtiva = listaVitimas.some((v) => v.n === vitimaSel) ? vitimaSel : 1
+  // a ficha na tela é a da vítima escolhida; a gravação traduz para as chaves
+  // dela (`v2.nome`), e todo o resto (servidor, caixa de saída) segue igual
+  const fichaTela = useMemo(() => (vitimaAtiva === 1 ? patient : fichaDaVitima(patient, vitimaAtiva)), [patient, vitimaAtiva])
+  const updateFichaTela = (k, v) => updatePatient(chaveVitima(vitimaAtiva, k), v)
+  const faltamDe = (n) => REQ_PACIENTE.filter((f) => !(n > 1 && CASO_KEYS.includes(f.k)) && !String(patient[chaveVitima(n, f.k)] || '').trim())
+  const faltamFicha = faltamDe(vitimaAtiva).map((f) => ({ label: f.label }))
+  const fichaResumo = (n) => {
+    const falta = faltamDe(n).length
+    if (!vitimaTemFicha(patient, n)) return { ok: false, texto: 'vazia' }
+    return { ok: falta === 0, texto: falta ? `faltam ${falta}` : 'ok' }
+  }
+  const abrirFichaVitima = (n) => {
+    setVitimaSel(n)
+    if (!wide) { go('paciente'); window.scrollTo(0, 0); return }
+    setTimeout(() => document.getElementById('v-paciente')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0)
+  }
+  // tirar a vítima apaga a ficha dela (as chaves v<n>.*): o número pode voltar
+  // a ser usado por outra vítima, que não pode herdar a ficha de ninguém
+  const removerVitima = (n) => {
+    const v = listaVitimas.find((x) => x.n === n)
+    if (!v) return
+    if (vitimaTemFicha(patient, n) && !confirm(`Tirar ${nomeVitima(v)} do caso? A ficha dela também será apagada.`)) return
+    setPatient((p) => ({ ...p, ...Object.fromEntries(VITIMA_KEYS.map((k) => [chaveVitima(n, k), ''])) }))
+    setVitimas(listaVitimas.filter((x) => x.n !== n))
+    if (vitimaSel === n) setVitimaSel(1)
+  }
   const ONDE = { caso: 'Caso', fatores: 'Fatores', paciente: 'Paciente', missao: 'Missão', equipe: 'Missão' }
   // no celular troca de tela; no desktop (tudo à vista) rola até o bloco
   // leva ao mapa quem vai clicar nele (no celular ele mora em outra tela)
@@ -1585,13 +1699,29 @@ export default function App({ user, onLogout, onRelogin, onPulsar }) {
       const u = ambEta ? ambSug?.find((x) => String(x.min) === ambEta) : ambAuto
       return u ? `${u.code} ${u.name} — ${u.min} min até a cena` : ambEta ? `${ambEta} min até a cena (informado)` : ''
     })(),
+    origemCaso, cer, pulsarInfo,
+    // várias vítimas: a linha de cada uma (sem PII) e a ficha de cada uma
+    vitimas: listaVitimas.length > 1 ? listaVitimas.map((v) => ({ v, nome: nomeVitima(v), linha: linhaVitima(v, hospitals, hospital) })) : [],
+    fichas: listaVitimas.filter((v) => v.n > 1 && vitimaTemFicha(patient, v.n)).map((v) => ({ titulo: nomeVitima(v), p: fichaDaVitima(patient, v.n) })),
+    resumoVitimas: resumoVitimas(vitimas),
+    comparativo: linhasCmp.length > 1 ? linhasCmp : [],
+    // croqui: os pontos do voo, os centros de referência e os anéis de alcance
+    croqui: scene ? {
+      decolagem: origin || cfg.base, base: cfg.base, cena: scene,
+      lz: lzPoint && (lzPoint.lat !== scene.lat || lzPoint.lon !== scene.lon) ? lzPoint : null,
+      pouso: mission?.landing || null, hospital,
+      refs: hospitals.filter((h) => refDe(h.id)).map((h) => ({ ...refDe(h.id), lat: h.lat, lon: h.lon })),
+    } : null,
   })
   // autoria (quem abriu, quem autorizou, quem marcou cada horário) vem do
   // servidor na hora de imprimir — é o dado mais fresco e não pesa no poll
   const [printReg, setPrintReg] = useState(null)
   const [printGoa, setPrintGoa] = useState(false)
+  const [printCompleto, setPrintCompleto] = useState(false)
+  // goa: true = relatório para os bombeiros; 'completo' = a operação inteira
   const abrirImpressao = async (goa = false) => {
     setPrintGoa(goa === true)
+    setPrintCompleto(goa === 'completo')
     let reg = null
     if (dbId != null) { try { reg = (await api.getCase(dbId)).case } catch (e) { /* imprime sem autoria */ } }
     setPrintReg(reg); setShowPrint(true)
@@ -1614,6 +1744,7 @@ export default function App({ user, onLogout, onRelogin, onPulsar }) {
     setManualChecked({}); setAutoOverrides({}); setCritTexts({}); setGateManual({}); setGateOverrides({}); setGateJust({})
     setAmbEta(''); setLzSelId(null); setManualLz(null); setEvents({}); setLandingSel('auto'); setIntercorrencias([]); setWxChange(null)
     setLzLock(null); setOrigin(null); setCrew({})
+    setOrigemCaso('samu'); setCer({}); setPulsarInfo(null); setVitimas([]); setVitimaSel(1); setCmpExtra([])
     setCaseRefAt(null); setRefSunset(null); setNowTick(Date.now())
     setHospitalId(cfg.hospitals[0]?.id || ''); setHospitalCustom(null); setHq(''); setHResults(null)
     setWxScene(null); setWxBase(null); setMetar(null); setLzList(null); setObstacles(null); setRoute(null)
@@ -1622,6 +1753,36 @@ export default function App({ user, onLogout, onRelogin, onPulsar }) {
   // publica para o efeito de recuperação (declarado antes destas funções)
   lateRef.current.applySnapshot = applySnapshot
   lateRef.current.newCase = newCase
+
+  // "Abrir caso PULSAR" (tela do PULSAR): caso novo, origem PULSAR, já com o
+  // município, o hospital, a ambulância, a decolagem e o critério de IAM com supra
+  const casoPulsarVisto = useRef(null)
+  useEffect(() => {
+    const d = casoPulsar
+    if (!d || casoPulsarVisto.current === d.nonce) return
+    casoPulsarVisto.current = d.nonce
+    if (dbId == null && scene && !confirm('Há um caso em edição que ainda não foi salvo no servidor. Abrir o caso do PULSAR no lugar dele? O que está na tela será descartado.')) return
+    newCase()
+    setOrigemCaso('pulsar')
+    setPulsarInfo({ municipio: d.municipio, ibge: d.ibge, regiao: d.regiao || null, ambulancia: d.ambulancia || null })
+    setScene({ lat: d.scene.lat, lon: d.scene.lon })
+    setSceneLabel(`${d.municipio} - BA${d.ponto ? ' (ponto marcado no mapa)' : ''}`)
+    setScenePlace({ bairro: null, cidade: d.municipio })
+    // o hospital da Config (centro de referência ou mesmo lugar); senão vai no caso como avulso
+    const noCfg = cfg.hospitals.find((h) => h.id === d.refId) || cfg.hospitals.find((h) => h.id === d.hospital.id) ||
+      cfg.hospitals.find((h) => haversineKm(h, d.hospital) < 0.3)
+    if (noCfg) { setHospitalCustom(null); setHospitalId(noCfg.id) }
+    else {
+      const h = novoHospitalDestino({ name: d.hospital.name, lat: d.hospital.lat, lon: d.hospital.lon, heliponto: d.hospital.heliponto })
+      setHospitalCustom(h); setHospitalId(h.id)
+    }
+    setLandingSel('auto')
+    if (d.eta != null) setAmbEta(String(d.eta))
+    if (d.origem) setOrigin(d.origem)
+    setManualChecked({ g_iam: true })
+    go('caso')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [casoPulsar])
 
   // ---------- render ----------
   return (
@@ -1779,6 +1940,31 @@ export default function App({ user, onLogout, onRelogin, onPulsar }) {
           {show('caso') && (
           <div className="card" id="v-caso">
             <h2><span className="step-num">1</span> Local da ocorrência</h2>
+            <div className="origem-caso" role="radiogroup" aria-label="Origem do acionamento">
+              {ORIGENS_CASO.map((o) => (
+                <button key={o.k} role="radio" aria-checked={origemCaso === o.k} className={origemCaso === o.k ? 'on' : ''}
+                  onClick={() => setOrigemCaso(o.k)}>
+                  <b>{o.label}</b><small>{o.d}</small>
+                </button>
+              ))}
+            </div>
+            {origemCaso === 'cer' && (
+              <div className="origem-extra">
+                <input type="text" value={cer.numero || ''} maxLength={40} onChange={(e) => setCer((c) => ({ ...c, numero: e.target.value }))}
+                  placeholder="Nº da solicitação na CER" />
+                <input type="text" value={cer.unidade || ''} maxLength={120} onChange={(e) => setCer((c) => ({ ...c, unidade: e.target.value }))}
+                  placeholder="Unidade solicitante (hospital/UPA e cidade)" />
+                <div className="small" style={{ flexBasis: '100%' }}>A CER aciona o GOA para uma unidade do interior: marque abaixo onde a unidade fica e escolha o centro de referência no destino.</div>
+              </div>
+            )}
+            {origemCaso === 'pulsar' && (
+              <div className="origem-extra">
+                {pulsarInfo
+                  ? <span className="small">Aberto pela tela do PULSAR: <b>{pulsarInfo.municipio}</b>{pulsarInfo.regiao ? ` (região de saúde de ${pulsarInfo.regiao})` : ''}{pulsarInfo.ambulancia ? ` · ${pulsarInfo.ambulancia}` : ''}. Estrada sem o fator de trânsito de Salvador, como no PULSAR.</span>
+                  : <span className="small">IAM com supra: a tela do PULSAR escolhe o município e o hospital de referência e abre o caso já preenchido.</span>}
+                {onPulsar && <button className="btn xs pulsar" onClick={onPulsar}><IconPulse size={13} /> {pulsarInfo ? 'rever no PULSAR' : 'abrir o PULSAR'}</button>}
+              </div>
+            )}
             <div className="row">
               <input
                 type="text"
@@ -1821,15 +2007,21 @@ export default function App({ user, onLogout, onRelogin, onPulsar }) {
           </div>
           )}
 
+          {show('caso') && (
+            <Vitimas vitimas={vitimas} onChange={setVitimas} hospitals={hospitals} hospital={hospital}
+              fichaDe={fichaResumo} onFicha={abrirFichaVitima} onRemover={removerVitima} />
+          )}
+
           {/* fluxo da comunicação: solicitante passa o paciente, depois o comandante
               avalia as condições de voo — a ficha vem antes da pontuação, para a história alimentar os critérios */}
           {show('paciente') && (
           <PatientForm
-            patient={patient} onChange={updatePatient}
+            patient={fichaTela} onChange={updateFichaTela}
+            vitimas={listaVitimas} vitimaSel={vitimaAtiva} onVitima={setVitimaSel} temFicha={(n) => vitimaTemFicha(patient, n)}
             sync={patientSync} soLocal={fichaSoLocal} enviando={enviandoFicha}
             aviso={noServidor && <PatientConflicts caseId={dbId} count={conflitos}
               onResolved={(n) => { setConflitos(n); puxarFicha(dbId) }} />}
-            onEnviar={enviarFichaLocal} faltam={faltamPaciente}
+            onEnviar={enviarFichaLocal} faltam={faltamFicha}
             interno={!!user?.interno} roster={roster} onRosterAdd={addToRoster}
             assinante={medicoAssinante({ interno: !!user?.interno, userName: user?.full_name, patient, roster })} />
           )}
@@ -1924,6 +2116,9 @@ export default function App({ user, onLogout, onRelogin, onPulsar }) {
               )}
               <button className={showObs ? 'on' : ''} onClick={() => setShowObs(!showObs)}><IconZap size={13} /> Obstáculos</button>
               <button className={showPads ? 'on' : ''} onClick={() => setShowPads(!showPads)} title="Helipontos registrados ANAC/CIAD e pontos da comunidade"><IconHelipadH size={13} /> Helipontos</button>
+              <button className={showAneis ? 'on' : ''} onClick={() => setShowAneis(!showAneis)}
+                title="Anéis de 125 km e 300 km em volta de onde a aeronave decola (base ou a decolagem escolhida no caso)">◎ Alcance</button>
+              {showAneis && <button onClick={() => setAlcanceTs(Date.now())} title="Enquadrar o anel de 300 km e os centros de referência">⤢ 300 km</button>}
               <button className={mapMode === 'suggest' ? 'on' : 'sugerir'} onClick={() => setShowComm(true)} title="Conhece um bom local de pouso? Marque no mapa e sugira — depois de validado entra na base de todos">
                 <IconPlus size={13} /> {mapMode === 'suggest' ? 'Clique no local do pouso…' : 'Sugerir ponto de pouso'}
               </button>
@@ -1938,6 +2133,7 @@ export default function App({ user, onLogout, onRelogin, onPulsar }) {
               baseLayer={baseLayer} googleKey={cfg.map?.googleKey || ''}
               onMapClick={onMapClick}
               onPointClick={setPhotoLz} photoCounts={photoCounts}
+              aneis={showAneis} alcanceTs={alcanceTs}
             />
             <div className="maplayers">
               <button className={baseLayer === 'dark' ? 'on' : ''} onClick={() => pickBaseLayer('dark')}>Mapa</button>
@@ -1961,7 +2157,7 @@ export default function App({ user, onLogout, onRelogin, onPulsar }) {
                 {origin && !['acft', 'mapa'].includes(origin.key) && !opcoesOrigem.some((o) => o.key === origin.key) && (
                   <option value={origin.key}>{origin.name}</option>
                 )}
-                {['Hospitais com heliponto', 'Helipontos de apoio'].map((g) => (
+                {['Hospitais com heliponto', 'Helipontos de apoio', 'Centros de referência'].map((g) => (
                   <optgroup key={g} label={g}>
                     {opcoesOrigem.filter((o) => o.grupo === g).map((o) => <option key={o.key} value={o.key}>{o.name}</option>)}
                   </optgroup>
@@ -1989,16 +2185,45 @@ export default function App({ user, onLogout, onRelogin, onPulsar }) {
             </div>
             <div className="field">
               <label>Hospital de destino</label>
-              <select value={hospitalId} onChange={(e) => { setHospitalId(e.target.value); setLandingSel('auto') }}>
-                {hospitals.map((h) => {
-                  const sug = h.tags?.some((t) => wantedTags.has(t))
-                  return (
-                    <option key={h.id} value={h.id}>
-                      {sug ? '★ ' : ''}{h.name}{h.heliponto ? ' · heliponto próprio' : ''}{h.tags?.length ? ` — ${h.tags.map((t) => TAG_LABELS[t] || t).join('/')}` : ''}{h.avulso ? ' · buscado (fora da lista)' : ''}
-                    </option>
-                  )
-                })}
+              <select value={hospitalId} onChange={(e) => escolherDestino(e.target.value)}>
+                {gruposDestino.map((g) => (
+                  <optgroup key={g.grupo} label={g.grupo}>
+                    {g.itens.map((h) => {
+                      const sug = h.tags?.some((t) => wantedTags.has(t))
+                      const ref = refDe(h.id)
+                      return (
+                        <option key={h.id} value={h.id}>
+                          {sug ? '★ ' : ''}{ref ? `${ref.sigla} — ` : ''}{h.name}{ref && ref.cidade !== ref.grupo ? ` (${ref.cidade})` : ''}{h.heliponto ? ' · heliponto próprio' : ''}
+                          {ref ? ` — ${recursosChips(ref.recursos).map((c) => c.label).join(', ')}` : h.tags?.length ? ` — ${h.tags.map((t) => TAG_LABELS[t] || t).join('/')}` : ''}{h.avulso ? ' · buscado (fora da lista)' : ''}
+                        </option>
+                      )
+                    })}
+                  </optgroup>
+                ))}
               </select>
+              {refDe(hospital?.id) && (
+                <div className="cmp-rc" style={{ marginTop: 6 }}>
+                  {recursosChips(refDe(hospital.id).recursos).map((c) => <i key={c.k} className={c.nivel}>{c.label}</i>)}
+                </div>
+              )}
+              <details className="refs-rapidos" open={origemCaso !== 'samu' || (scene && haversineKm(scene, cfg.base) > 80)}>
+                <summary>Centros de referência (AVC/IAM) por cidade</summary>
+                <div className="refs-grid">
+                  {CENTROS.map((c) => (
+                    <div key={c.grupo} className="refs-cidade">
+                      <span className="refs-nome">{c.grupo}</span>
+                      {c.hospitais.filter((r) => hospitals.some((h) => h.id === r.id)).map((r) => (
+                        <button key={r.id} className={'btn xs ' + (hospitalId === r.id ? '' : 'sec')} onClick={() => escolherDestino(r.id)}
+                          title={`${r.name} — ${r.cidade}: ${recursosChips(r.recursos).map((x) => x.label).join(', ')}${r.nota ? '. ' + r.nota : ''}`}>
+                          {r.sigla}
+                          <span className="refs-rc">{recursosChips(r.recursos).map((x) => <i key={x.k} className={x.nivel}>{x.k === 'tromb' ? 'T' : x.k === 'tc' ? 'TC' : 'H'}</i>)}</span>
+                        </button>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+                <div className="small">T = trombolítico · TC = tomografia · H = hemodinâmica (âmbar: com restrição de dias; riscado: inoperante).</div>
+              </details>
               <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
                 <input
                   type="text"
@@ -2072,6 +2297,15 @@ export default function App({ user, onLogout, onRelogin, onPulsar }) {
               )}
               {!cfg.ambBases?.length && <div className="small">Dica: cadastre bases SAMU em Config para sugestão automática.</div>}
             </div>
+            {scene && hospital && linhasCmp.length > 0 && (
+              <div className="field" style={{ marginTop: 12, marginBottom: 0 }}>
+                <label>Comparar destinos — levar para um ou outro hospital</label>
+                <Comparativo linhas={linhasCmp} onUsar={escolherDestino} opcoesExtra={opcoesCmp}
+                  onAdd={(id) => setCmpExtra((x) => (x.includes(id) ? x : [...x, id]))}
+                  onRemove={(id) => setCmpExtra((x) => x.filter((y) => y !== id))}
+                  nota={linhasCmp.length < 2 ? 'Escolha outro hospital abaixo para comparar.' : ''} />
+              </div>
+            )}
           </div>
           )}
 
@@ -2217,6 +2451,7 @@ export default function App({ user, onLogout, onRelogin, onPulsar }) {
                 <button className="btn sec" onClick={copyResumo}><IconCopy size={14} /> Copiar resumo</button>
                 <button className="btn sec" onClick={() => abrirImpressao()} title="PDF do caso (voo e paciente), escolhendo o que sai — para imprimir, anexar ao e-mail e assinar no gov.br"><IconPrint size={14} /> Imprimir / PDF</button>
                 <button className="btn sec" onClick={() => abrirImpressao(true)} title="PDF só do voo, sem nenhum dado do paciente — para enviar aos bombeiros do GOA"><IconHeli size={14} /> Relatório p/ GOA</button>
+                <button className="btn sec" onClick={() => abrirImpressao('completo')} title="Tudo num PDF só: ocorrência, vítimas e fichas, destino e comparativo, croqui com alcance, equipe, horários e intercorrências"><IconDownload size={14} /> PDF da operação</button>
                 <button className="btn sec" onClick={exportJSON}><IconDownload size={14} /> Exportar JSON</button>
               </div>
               {saveFlash && (
@@ -2264,7 +2499,7 @@ export default function App({ user, onLogout, onRelogin, onPulsar }) {
         <b>SkyRescue β</b> — ferramenta de apoio à decisão em fase piloto. Não substitui o julgamento do médico regulador, os protocolos do SAMU 192 / SESAB, nem a decisão final do comandante da aeronave (GOA/CBMBA). Meteorologia (Open-Meteo) e áreas de pouso (OpenStreetMap) são indicativas e exigem confirmação operacional. Rotas terrestres via OSRM, sem trânsito em tempo real. Os casos são registrados no servidor do GOA com controle de acesso e autoria. Dados pessoais de paciente só na <b>Ficha do paciente</b>, que é restrita à equipe autorizada e tem todo acesso registrado — fora dela (identificador do caso, observações) não escreva dado identificável.
       </div>
 
-      {showPrint && <PrintModal goa={printGoa} conteudo={printData()} meta={{ caseId, refMs, refFrozen: refAt != null, divergencias: conflitos }} onClose={() => setShowPrint(false)} />}
+      {showPrint && <PrintModal goa={printGoa} completo={printCompleto} conteudo={printData()} meta={{ caseId, refMs, refFrozen: refAt != null, divergencias: conflitos }} onClose={() => setShowPrint(false)} />}
       {showChecklistGoa && <ChecklistGoaModal user={user} onClose={() => setShowChecklistGoa(false)} />}
       {showSamus && veContatos && <SamuContactsModal user={user} onClose={() => setShowSamus(false)} />}
       {showRoster && <CrewRosterModal roster={roster} onChanged={refreshRoster} onClose={() => setShowRoster(false)} />}
@@ -2351,6 +2586,8 @@ export default function App({ user, onLogout, onRelogin, onPulsar }) {
                 <div className="lzmain">
                   <div className="n">
                     {c.case_ref || `#${c.id}`}
+                    {c.origem_caso && c.origem_caso !== 'samu' && <span className={'badge origem-' + c.origem_caso} style={{ marginLeft: 6 }}>{origemCasoCurto(c.origem_caso)}</span>}
+                    {c.n_vitimas > 1 && <span className="badge" style={{ marginLeft: 4 }}>{c.n_vitimas} vítimas</span>}
                     {(c.case_tag || c.scene_place || c.vitima) && <span style={{ color: 'var(--accent)' }}> · {[c.case_tag, c.vitima, placeShort(c.scene_place)].filter(Boolean).join(' · ')}</span>}
                     {' '}<span className="type">{new Date(c.updated_at).toLocaleString('pt-BR')}</span>
                   </div>

@@ -8,6 +8,7 @@
 // nem o registro de um caso antigo.
 // ------------------------------------------------------------------
 import { haversineKm } from './geo.js'
+import { refDe } from './referencias.js'
 
 // Pontos de onde a aeronave pode sair numa ocorrência emendada: hospitais com
 // heliponto próprio (HS, Metropolitano…) e helipontos de apoio (IML…).
@@ -17,6 +18,10 @@ export function origemOpcoes(cfg) {
       .map((h) => ({ key: `hosp/${h.id}`, kind: 'hosp', grupo: 'Hospitais com heliponto', name: h.name, lat: h.lat, lon: h.lon })),
     ...(cfg.helipads || [])
       .map((p) => ({ key: `pad/${p.id}`, kind: 'pad', grupo: 'Helipontos de apoio', name: p.name, lat: p.lat, lon: p.lon })),
+    // centro de referência do interior: a aeronave pousou perto dele (deixou
+    // um paciente em Jequié, Irecê…) e sai de lá para a próxima
+    ...(cfg.hospitals || []).filter((h) => !h.heliponto && refDe(h.id))
+      .map((h) => ({ key: `ref/${h.id}`, kind: 'ref', grupo: 'Centros de referência', name: `${h.name} — ${refDe(h.id).cidade}`, lat: h.lat, lon: h.lon })),
   ]
 }
 

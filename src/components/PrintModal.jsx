@@ -4,7 +4,7 @@ import { IconPrint, IconDownload, IconX } from './Icons.jsx'
 
 // Escolha do que sai no PDF do caso. A seleção fica lembrada no aparelho
 // (conveniência de quem imprime); "Padrão" volta ao pré-selecionado.
-const KEY = 'skyrescue_print_v3' // v3: seção Aeronave e equipe (v2: pendências, responsáveis, trechos, intervalos)
+const KEY = 'skyrescue_print_v4' // v4: vítimas, comparativo de destinos e croqui (v3: Aeronave e equipe)
 const PADRAO = PRINT_PRESETS[0].ids
 const lerSel = () => {
   try {
@@ -21,9 +21,11 @@ const GRUPOS = [
 ]
 
 // `goa`: abre já no relatório para os bombeiros (sem paciente), sem mexer na
-// seleção lembrada de quem imprime o registro completo.
-export default function PrintModal({ conteudo, meta, goa, onClose }) {
-  const [sel, setSel] = useState(goa ? PRINT_GOA : lerSel)
+// seleção lembrada de quem imprime o registro completo. `completo`: abre com
+// tudo marcado — o PDF da operação inteira.
+const TUDO = PRINT_SECTIONS.map((s) => s.id)
+export default function PrintModal({ conteudo, meta, goa, completo, onClose }) {
+  const [sel, setSel] = useState(goa ? PRINT_GOA : completo ? TUDO : lerSel)
   const ehGoa = PRINT_GOA.length === sel.length && PRINT_GOA.every((id) => sel.includes(id))
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
