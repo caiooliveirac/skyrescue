@@ -11,6 +11,8 @@ import {
   HOSPITAIS_REF, CENTROS, refDe, refDoPulsar, recursosChips, temHemodinamica, hospitalDaConfig, candidatosComparar,
 } from '../src/lib/referencias.js'
 import { origemOpcoes } from '../src/lib/origem.js'
+import { ACIONAMENTO_CER_MIN, acionamentoTerrestre } from '../src/lib/origem-caso.js'
+import { computeMission } from '../src/lib/mission.js'
 
 let ok = 0
 const t = (nome, fn) => { fn(); ok++; console.log('ok -', nome) }
@@ -103,6 +105,32 @@ t('decolagem pode sair de um centro de referência', () => {
   const cfg = { hospitals: HOSPITAIS_REF.map(hospitalDaConfig), helipads: [] }
   const o = origemOpcoes(cfg).find((x) => x.key === 'ref/hgpv')
   assert.ok(o && o.grupo === 'Centros de referência' && /Jequié/.test(o.name))
+})
+
+// ---------------- acionamento do terrestre pela CER ----------------
+t('caso da CER soma 1 h de acionamento ao terrestre (ajustável); SAMU e PULSAR não', () => {
+  assert.equal(ACIONAMENTO_CER_MIN, 60)
+  assert.equal(acionamentoTerrestre('cer', {}), 60)
+  assert.equal(acionamentoTerrestre('cer', { acionamento: '' }), 60)
+  assert.equal(acionamentoTerrestre('cer', { acionamento: '30' }), 30)
+  assert.equal(acionamentoTerrestre('samu', { acionamento: '30' }), 0)
+  assert.equal(acionamentoTerrestre('pulsar', null), 0)
+  const h = HOSPITAIS_REF.find((x) => x.id === 'hgpv')
+  // src/config.js não carrega no Node (import.meta.env): números da Config padrão
+  const cfg = {
+    base: { name: 'Base GOA', lat: -12.7805, lon: -38.4023 },
+    aircraft: { cruiseKmh: 200, routeFactor: 1.05, rangeKm: 550 },
+    times: { acionamentoMin: 10, embarqueMin: 10, desembarqueMin: 5, transbordoMin: 15, cenaMin: 15, pickupStopMin: 7 },
+    ground: { trafficFactor: 1.25 }, ops: { pickupEnabled: false }, hospitals: [],
+  }
+  const base = { cfg, scene: { lat: -13.53, lon: -40.15 }, origin: null, hospital: hospitalDaConfig(h), lzPoint: null,
+    landingHelipad: null, groundRoute: { durMin: 40, distKm: 50, traffic: true }, transferRoute: null, ambulanceEtaMin: 0 }
+  const sem = computeMission(base)
+  const com = computeMission({ ...base, acionamentoMin: 60 })
+  assert.equal(com.ground.total, sem.ground.total + 60)
+  assert.equal(com.ground.partial, sem.ground.partial + 60)
+  assert.equal(com.ground.acionamentoMin, 60)
+  assert.equal(com.airTotal, sem.airTotal)
 })
 
 console.log(`\n${ok} testes ok`)

@@ -31,7 +31,7 @@ import { CENTROS, refDe, recursosChips, candidatosComparar } from './lib/referen
 import Vitimas from './components/Vitimas.jsx'
 import Comparativo, { useRotas } from './components/Comparativo.jsx'
 import { REQ_PACIENTE } from './lib/pendencias.js'
-import { ORIGENS_CASO, origemCasoCurto } from './lib/origem-caso.js'
+import { ORIGENS_CASO, origemCasoCurto, ACIONAMENTO_CER_MIN, acionamentoTerrestre } from './lib/origem-caso.js'
 import ConfigModal from './components/ConfigModal.jsx'
 import SamuContactsModal from './components/SamuContacts.jsx'
 import ChecklistGoaModal from './components/ChecklistGoa.jsx'
@@ -516,6 +516,7 @@ export default function App({ user, onLogout, onRelogin, onPulsar, casoPulsar })
     [cfg, origemCaso]
   )
   const ambEtaNum = ambEta !== '' ? Number(ambEta) : ambAuto ? ambAuto.min : null
+  const acionTerr = acionamentoTerrestre(origemCaso, cer)
   const mission = useMemo(
     () =>
       computeMission({
@@ -528,8 +529,9 @@ export default function App({ user, onLogout, onRelogin, onPulsar, casoPulsar })
         groundRoute: route,
         transferRoute: xferRoute,
         ambulanceEtaMin: ambEtaNum,
+        acionamentoMin: acionTerr,
       }),
-    [cfgCalc, scene, origin, hospital, lzPoint, landingHelipad, route, xferRoute, ambEtaNum]
+    [cfgCalc, scene, origin, hospital, lzPoint, landingHelipad, route, xferRoute, ambEtaNum, acionTerr]
   )
   const autos = useMemo(() => autoChecks(mission), [mission])
 
@@ -668,7 +670,7 @@ export default function App({ user, onLogout, onRelogin, onPulsar, casoPulsar })
       cfg: cfgCalc, scene, origin, hospital: h,
       lzPoint: lzPoint ? { lat: lzPoint.lat, lon: lzPoint.lon } : null,
       landingHelipad: hospitalHelipads(cfg, h)[0] || null,
-      groundRoute: rr?.r || null, transferRoute: null, ambulanceEtaMin: ambEtaNum,
+      groundRoute: rr?.r || null, transferRoute: null, ambulanceEtaMin: ambEtaNum, acionamentoMin: acionTerr,
     })
     const ref = refDe(h.id)
     const autonomia = m ? rangeCheck(m.missionKm, cfg.aircraft).status : null
@@ -682,7 +684,7 @@ export default function App({ user, onLogout, onRelogin, onPulsar, casoPulsar })
       aviso: autonomia === 'fail' ? 'além da autonomia (ida e volta)' : autonomia === 'warn' ? 'autonomia no limite' : null,
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [candidatosCmp, rotasCmp, hospital, route, routeErr, mission, cfgCalc, scene, origin, lzPoint, ambEtaNum, cmpExtra])
+  }), [candidatosCmp, rotasCmp, hospital, route, routeErr, mission, cfgCalc, scene, origin, lzPoint, ambEtaNum, acionTerr, cmpExtra])
   const opcoesCmp = useMemo(() => {
     const fora = (h) => !candidatosCmp.some((x) => x.id === h.id)
     return [
@@ -1961,6 +1963,11 @@ export default function App({ user, onLogout, onRelogin, onPulsar, casoPulsar })
                   placeholder="Nº da solicitação na CER" />
                 <input type="text" value={cer.unidade || ''} maxLength={120} onChange={(e) => setCer((c) => ({ ...c, unidade: e.target.value }))}
                   placeholder="Unidade solicitante (hospital/UPA e cidade)" />
+                <label className="small" title="Tempo entre a CER acionar o terrestre, a equipe responder e sair da base — soma no tempo terrestre">
+                  Acionamento do terrestre pela CER{' '}
+                  <input type="number" min="0" step="5" style={{ width: 64 }} value={cer.acionamento ?? ''}
+                    onChange={(e) => setCer((c) => ({ ...c, acionamento: e.target.value }))} placeholder={String(ACIONAMENTO_CER_MIN)} /> min
+                </label>
                 <div className="small" style={{ flexBasis: '100%' }}>A CER aciona o GOA para uma unidade do interior: marque abaixo onde a unidade fica e escolha o centro de referência no destino.</div>
               </div>
             )}
@@ -2291,7 +2298,7 @@ export default function App({ user, onLogout, onRelogin, onPulsar, casoPulsar })
               />
               {ambAuto?.unid ? (
                 <div className="small">
-                  Caso da CER: leva a ambulância da própria unidade solicitante ({ambAuto.name}), já com o paciente (0 min) — toque numa USA ou digite se for outra.
+                  Caso da CER: leva a ambulância da própria unidade solicitante ({ambAuto.name}), já com o paciente (0 min até a cena), mais {acionTerr} min de acionamento pela CER — toque numa USA ou digite se for outra.
                 </div>
               ) : ambAuto && (
                 <div className="small">

@@ -132,6 +132,8 @@ Interno é o usuário marcado com `acesso_portal` (o mesmo que libera o Painel d
 
 No card **Local da ocorrência** um seletor diz de onde veio o acionamento: **SAMU 192** (ocorrência primária, o padrão), **CER** (Central Estadual de Regulação, que aciona o GOA para uma unidade do interior — com campos para o nº da solicitação e a unidade solicitante) ou **PULSAR** (IAM com supra). Fica em `snapshot.origemCaso` (+ `snapshot.cer`, `snapshot.pulsar`), aparece como selo na lista de casos, no PDF e no briefing do Telegram. Caso antigo, sem o campo, é SAMU. Rótulos em `src/lib/origem-caso.js`.
 
+No caso da **CER**, o terrestre é a ambulância da própria unidade solicitante (0 min até a cena; as USAs viram botões) e o tempo terrestre soma o **acionamento pela CER** — 1 h por padrão, informado pela CER (acionar, a equipe responder e sair da base), ajustável no caso (`snapshot.cer.acionamento`). Aparece listrado na barra do terrestre, na tabela de trechos e no PDF; o fator de trânsito continua.
+
 A tela do **PULSAR** agora também abre caso: **Abrir caso PULSAR** leva o município (ou o ponto marcado), o hospital, o tempo da ambulância e a decolagem para um caso novo, com origem PULSAR e o critério "IAM com supra de ST" marcado. Nesse caso a estrada sai sem o fator de trânsito de Salvador, como na própria tela do PULSAR, para os números baterem.
 
 ## Centros de referência do interior

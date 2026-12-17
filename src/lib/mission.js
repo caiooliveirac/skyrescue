@@ -12,7 +12,7 @@ import { fonteTransbordo } from './route-check.js'
 // emendadas (deixou o paciente no HS e segue de lá) ou desvio em voo. Sem ele
 // o voo de ida saía sempre de Simões Filho e o tempo aéreo ficava
 // superestimado. O retorno no fim da missão continua sendo para a base.
-export function computeMission({ cfg, scene, origin, hospital, lzPoint, landingHelipad, groundRoute, transferRoute, ambulanceEtaMin }) {
+export function computeMission({ cfg, scene, origin, hospital, lzPoint, landingHelipad, groundRoute, transferRoute, ambulanceEtaMin, acionamentoMin = 0 }) {
   if (!scene) return null
   const { base, aircraft: ac, times: t, ground, ops } = cfg
   const p1 = lzPoint || scene
@@ -89,8 +89,10 @@ export function computeMission({ cfg, scene, origin, hospital, lzPoint, landingH
   const gFactor = groundRoute?.traffic ? 1 : ground.trafficFactor
   const gToHospMin = groundRoute ? groundRoute.durMin * gFactor : null
   const eta = ambulanceEtaMin != null && ambulanceEtaMin !== '' ? Number(ambulanceEtaMin) : null
-  const gTotal = eta != null && gToHospMin != null ? eta + t.cenaMin + gToHospMin : null
-  const gPartial = gToHospMin != null ? t.cenaMin + gToHospMin : null // sem ETA da ambulância
+  // acionamento do terrestre por outra central (CER: ~1 h até a equipe sair)
+  const acion = Number(acionamentoMin) || 0
+  const gTotal = eta != null && gToHospMin != null ? acion + eta + t.cenaMin + gToHospMin : null
+  const gPartial = gToHospMin != null ? acion + t.cenaMin + gToHospMin : null // sem ETA da ambulância
 
   const delta = airTotal != null && gTotal != null ? gTotal - airTotal : null
   // sem ponto de pouso resolvido, assume retorno da cena (piso realista p/ autonomia)
@@ -109,7 +111,7 @@ export function computeMission({ cfg, scene, origin, hospital, lzPoint, landingH
     pickup,
     landing: landing ? { lat: landing.lat, lon: landing.lon, name: landing.name, isHelipad: !!(hospital?.heliponto || landingHelipad) } : null,
     landingHelipad: landingHelipad || null,
-    ground: { etaMin: eta, cenaMin: t.cenaMin, toHospMin: gToHospMin, total: gTotal, partial: gPartial, distKm: groundRoute?.distKm ?? null, traffic: !!groundRoute?.traffic },
+    ground: { acionamentoMin: acion, etaMin: eta, cenaMin: t.cenaMin, toHospMin: gToHospMin, total: gTotal, partial: gPartial, distKm: groundRoute?.distKm ?? null, traffic: !!groundRoute?.traffic },
     finalMin,
     delta,
     missionKm,

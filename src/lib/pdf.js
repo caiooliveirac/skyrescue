@@ -170,6 +170,7 @@ export function printContent(c) {
     trechos: rows(
       ['Decolagem', c.decolagem],
       ...(m?.legs || []).filter((l) => l.min != null).map((l) => [l.label, `${fmtMin(l.min)}${km(l.km)}`]),
+      ['Acionamento do terrestre pela CER', g?.acionamentoMin ? fmtMin(g.acionamentoMin) : ''],
       ['Ambulância (terrestre)', c.usa],
       ['Atendimento na cena (terrestre)', g?.toHospMin != null ? fmtMin(g.cenaMin) : ''],
       ['Rota cena → hospital (terrestre)', g?.toHospMin != null ? `${fmtMin(g.toHospMin)}${km(g.distKm)}${g.traffic ? ' · com trânsito' : ''}` : ''],

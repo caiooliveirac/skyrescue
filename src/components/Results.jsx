@@ -76,6 +76,7 @@ export function TimePanel({ mission }) {
           <span className="val">{gnd != null ? fmtMin(gnd) : mission.ground.partial != null ? `≥ ${fmtMin(mission.ground.partial)}` : '—'}</span>
         </div>
         <div className="bar">
+          {mission.ground.acionamentoMin > 0 && <div className="p p4" style={{ width: `${(mission.ground.acionamentoMin / max) * 100}%` }} title={`Acionamento do terrestre pela CER: ${fmtMin(mission.ground.acionamentoMin)}`} />}
           {mission.ground.etaMin != null && <div className="p p1" style={{ width: `${(mission.ground.etaMin / max) * 100}%` }} title={`Ambulância → cena: ${fmtMin(mission.ground.etaMin)}`} />}
           {gnd != null && <div className="p p2" style={{ width: `${(mission.ground.cenaMin / max) * 100}%` }} title={`Atendimento na cena: ${fmtMin(mission.ground.cenaMin)}`} />}
           {mission.ground.toHospMin != null && <div className="p p3" style={{ width: `${(mission.ground.toHospMin / max) * 100}%` }} title={`Cena → hospital: ${fmtMin(mission.ground.toHospMin)}`} />}
@@ -99,6 +100,12 @@ export function TimePanel({ mission }) {
               <td>{fmtMin(l.min)}</td>
             </tr>
           ))}
+          {mission.ground.acionamentoMin > 0 && (
+            <tr>
+              <td>Acionamento do terrestre pela CER (até a equipe sair da base)</td>
+              <td>{fmtMin(mission.ground.acionamentoMin)}</td>
+            </tr>
+          )}
           <tr>
             <td>Rota terrestre cena → hospital {mission.ground.distKm != null ? `(${fmtKm(mission.ground.distKm)}${mission.ground.traffic ? ', trânsito em tempo real' : ', c/ fator trânsito'})` : ''}</td>
             <td>{fmtMin(mission.ground.toHospMin)}</td>

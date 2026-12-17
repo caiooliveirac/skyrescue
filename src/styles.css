@@ -404,6 +404,8 @@ input[type="checkbox"] { accent-color: #22d3ee; width: 16px; height: 16px; }
 .air .p1 { background: #164e63; } .air .p2 { background: #0e7490; } .air .p3 { background: #0891b2; }
 .air .p4 { background: #22d3ee; } .air .p5 { background: #67e8f9; }
 .gnd .p1 { background: #7c2d12; } .gnd .p2 { background: #c2410c; } .gnd .p3 { background: #fb923c; }
+/* espera do acionamento pela CER: listrado, não é deslocamento */
+.gnd .p4 { background: repeating-linear-gradient(135deg, #7c2d12 0 5px, #fdba74 5px 8px); }
 .delta-chip {
   display: inline-flex; align-items: center; gap: 7px;
   font-size: 13px; font-weight: 700; border-radius: var(--radius-sm); padding: 7px 12px; margin: 6px 0;
