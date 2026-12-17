@@ -502,7 +502,13 @@ export default function App({ user, onLogout, onRelogin, onPulsar, casoPulsar })
     : lzLive
   // sem ETA digitado, usa a melhor rota calculada base SAMU → cena — a
   // comparação terrestre × aéreo sai completa sem depender de estimativa manual
-  const ambAuto = ambEta === '' && ambSug?.length ? ambSug[0] : null
+  // caso da CER: o paciente já está na unidade que pediu o GOA e quem leva é a
+  // ambulância dela (como "unidade tem ambulância" no PULSAR) — 0 min até a
+  // cena, não a base SAMU de Salvador mais próxima
+  const ambUnid = origemCaso === 'cer'
+    ? { id: 'unid', code: 'Unidade', name: cer.unidade?.trim() || 'unidade solicitante', min: 0, unid: true }
+    : null
+  const ambAuto = ambEta === '' ? ambUnid || (ambSug?.length ? ambSug[0] : null) : null
   // caso do PULSAR (interior): estrada sem o fator de trânsito de Salvador —
   // o mesmo critério da tela do PULSAR, para os números baterem com os de lá
   const cfgCalc = useMemo(
@@ -1697,6 +1703,7 @@ export default function App({ user, onLogout, onRelogin, onPulsar, casoPulsar })
     decolagem: origin ? `${origin.name} (não a base)` : cfg.base?.name,
     usa: (() => {
       const u = ambEta ? ambSug?.find((x) => String(x.min) === ambEta) : ambAuto
+      if (u?.unid) return `ambulância da unidade solicitante (${u.name}) — já com o paciente`
       return u ? `${u.code} ${u.name} — ${u.min} min até a cena` : ambEta ? `${ambEta} min até a cena (informado)` : ''
     })(),
     origemCaso, cer, pulsarInfo,
@@ -2280,16 +2287,24 @@ export default function App({ user, onLogout, onRelogin, onPulsar, casoPulsar })
               <label>ETA da ambulância mais próxima até a cena (min)</label>
               <input
                 type="number" min="0" value={ambEta} onChange={(e) => setAmbEta(e.target.value)}
-                placeholder={ambAuto ? `${ambAuto.min} — rota ${ambAuto.code} ${ambAuto.name}` : 'informe o tempo estimado'}
+                placeholder={ambAuto?.unid ? '0 — ambulância da unidade solicitante' : ambAuto ? `${ambAuto.min} — rota ${ambAuto.code} ${ambAuto.name}` : 'informe o tempo estimado'}
               />
-              {ambAuto && (
+              {ambAuto?.unid ? (
+                <div className="small">
+                  Caso da CER: leva a ambulância da própria unidade solicitante ({ambAuto.name}), já com o paciente (0 min) — toque numa USA ou digite se for outra.
+                </div>
+              ) : ambAuto && (
                 <div className="small">
                   Usando automaticamente a rota terrestre {ambAuto.code} ({ambAuto.name}) → cena ({ambAuto.min} min) — toque numa USA ou digite para substituir.
                 </div>
               )}
-              {ambSug && ambSug.length > 0 && (
+              {(ambUnid || ambSug?.length > 0) && (
                 <div className="row" style={{ flexWrap: 'wrap', gap: 5, marginTop: 6 }}>
-                  {ambSug.map((s) => (
+                  {ambUnid && (
+                    <button className={'btn xs' + (ambEta === '' ? '' : ' sec')} title="Ambulância da unidade solicitante, já com o paciente"
+                      onClick={() => setAmbEta('')}><b>Unidade</b> 0′</button>
+                  )}
+                  {(ambSug || []).map((s) => (
                     <button key={s.id} className={'btn xs' + (String(s.min) === ambEta ? '' : ' sec')} title={`${s.name}: ${s.min} min de rota até a cena`}
                       onClick={() => setAmbEta(String(s.min))}><b>{s.code}</b> {s.min}′</button>
                   ))}
