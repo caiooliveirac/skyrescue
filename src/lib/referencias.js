@@ -27,7 +27,7 @@ export const HOSPITAIS_REF = [
     lat: -13.854, lon: -40.0791, recursos: { trombolitico: true, tc: true, hemodinamica: '24h' } },
   { id: 'hecb', sigla: 'HECB', name: 'Hospital Estadual Costa das Baleias', cidade: 'Teixeira de Freitas', grupo: 'Teixeira de Freitas',
     lat: -17.5493166, lon: -39.7304969, recursos: { trombolitico: true, tc: true, hemodinamica: 'restrita' } },
-  { id: 'hrlem', sigla: 'HRLEM', name: 'Hospital Regional Deputado Luís Eduardo Magalhães', cidade: 'Porto Seguro', grupo: 'Porto Seguro',
+  { id: 'hrlem', pulsarId: 'hrlem', sigla: 'HRLEM', name: 'Hospital Regional Deputado Luís Eduardo Magalhães', cidade: 'Porto Seguro', grupo: 'Porto Seguro',
     lat: -16.4222236, lon: -39.1012462, recursos: { trombolitico: true, tc: true, hemodinamica: null } },
   { id: 'ames', sigla: 'AMES', name: 'Hospital Ames', cidade: 'Eunápolis', grupo: 'Porto Seguro', verified: false,
     lat: -16.3754422, lon: -39.5818796, recursos: { trombolitico: false, tc: false, hemodinamica: 'sim' },

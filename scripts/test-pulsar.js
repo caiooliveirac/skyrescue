@@ -10,6 +10,7 @@ import { normalizar, indexar, buscarMunicipios, sedeMaisProxima, municipioPorNom
   chaveRota, codificarPolilinha, decodificarPolilinha, simplificar, rotaPronta, porDoSol } from '../src/lib/pulsar.js'
 import { computeMission } from '../src/lib/mission.js'
 import { haversineKm } from '../src/lib/geo.js'
+import { HOSPITAIS_REF } from '../src/lib/referencias.js'
 
 let ok = 0
 const t = (nome, fn) => { fn(); ok++; console.log('ok -', nome) }
@@ -64,18 +65,18 @@ t('lista com erro é recusada com o motivo', () => {
   tem('"Lugar Nenhum" não existe')
 })
 
-t('lista real: as cinco regiões dos mapas inteiras + os 7 de Jequié do slide', () => {
+t('lista real: as seis regiões dos mapas inteiras + os 7 de Jequié do slide', () => {
   const r = montarReferencias(municipios, referencias)
   const de = new Map(r.linhas.map((l) => [l.ibge, l]))
   const doMun = (nome) => de.get(municipios.find((m) => m.nome === nome).ibge)
   // mapa da região = região de saúde inteira, sem sobra nem falta
-  for (const [regiao, hosp] of [['Jacobina', 'vicentina-goulart'], ['Ribeira do Pombal', 'santa-tereza'], ['Alagoinhas', 'dantas-biao'], ['Irecê', 'mario-dourado'], ['Camaçari', 'hg-camacari']]) {
+  for (const [regiao, hosp] of [['Jacobina', 'vicentina-goulart'], ['Ribeira do Pombal', 'santa-tereza'], ['Alagoinhas', 'dantas-biao'], ['Irecê', 'mario-dourado'], ['Camaçari', 'hg-camacari'], ['Porto Seguro', 'hrlem']]) {
     const daRegiao = municipios.filter((m) => m.regiao === regiao)
     for (const m of daRegiao) assert.equal(de.get(m.ibge).hospital_id, hosp, `${m.nome} (${regiao})`)
     const comHosp = r.linhas.filter((l) => l.hospital_id === hosp).length
     assert.equal(comHosp, daRegiao.length, `${regiao}: ${comHosp} com referência, ${daRegiao.length} na região`)
   }
-  assert.equal(r.linhas.filter((l) => l.hospital_id).length, 19 + 16 + 18 + 19 + 6 + 7)
+  assert.equal(r.linhas.filter((l) => l.hospital_id).length, 19 + 16 + 18 + 19 + 6 + 8 + 7)
   // Alagoinhas: Dantas Bião padrão, Litoral Norte como alternativa
   assert.deepEqual(doMun('Rio Real').hospitais, ['dantas-biao', 'litoral-norte'])
   assert.deepEqual(doMun('Mairi').hospitais, ['vicentina-goulart'])
@@ -83,6 +84,17 @@ t('lista real: as cinco regiões dos mapas inteiras + os 7 de Jequié do slide',
   assert.equal(doMun('Boa Nova').hospital_id, 'jequie')
   assert.equal(doMun('Jequié').hospital_id, null)
   assert.equal(doMun('Salvador').hospital_id, null)
+})
+
+t('centros de referência ligados à lista (pulsarId): o hospital existe e está no mesmo ponto', () => {
+  const hosp = new Map(referencias.hospitais.map((h) => [h.id, h]))
+  for (const r of HOSPITAIS_REF.filter((x) => x.pulsarId)) {
+    const h = hosp.get(r.pulsarId)
+    assert.ok(h, `${r.sigla}: pulsarId "${r.pulsarId}" não está em pulsar-referencias.json`)
+    assert.ok(haversineKm(r, h) < 0.05, `${r.sigla}: posição diferente da lista do PULSAR`)
+  }
+  // Porto Seguro: a região inteira vai para o HRLEM
+  assert.equal(HOSPITAIS_REF.find((x) => x.id === 'hrlem').pulsarId, 'hrlem')
 })
 
 t('proposta do GOA: 19 municípios, 7 acima de 300 km, todos com referência', () => {
