@@ -1,67 +1,176 @@
 .cosm {
   min-height: 100vh;
-  background: #edf2f5;
-  color: #182b39;
-  padding-bottom: 3rem;
+  background: #f2f5f8;
+  color: #12273a;
+  color-scheme: light;
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  padding-bottom: max(2rem, env(safe-area-inset-bottom));
 }
-.cosm > header {
-  background: #102c3c;
+.cosm-hero {
+  background: radial-gradient(ellipse at 100% 0%, #164556 0%, transparent 62%), #0d2236;
   color: #fff;
-  padding: 1.5rem max(1rem, calc((100% - 68rem) / 2)) 3.5rem;
 }
-.cosm header a { color: #bbebeb; }
-.cosm h1 { max-width: 46rem; margin: .5rem 0 0; font-size: clamp(1.7rem, 4vw, 2.8rem); line-height: 1.12; }
-.cosm h1 span { white-space: nowrap; }
-.cosm h2 { margin: 0 0 1rem; font-size: 1.4rem; }
-.cosm .cosm-tag { font-size: .85rem; font-weight: 700; margin: 0 0 .5rem; }
-.cosm header .cosm-tag { margin-top: 1.5rem; color: #bbebeb; }
+.cosm-wrap, .cosm-registration, .cosm-tutorial {
+  width: min(66rem, calc(100% - 2rem));
+  margin-inline: auto;
+}
+.cosm-wrap { padding: .45rem 0 1.6rem; }
+.cosm-back {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 44px;
+  color: #c9deea;
+  font-size: .875rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+.cosm-heading { margin-top: .4rem; }
+.cosm h1 {
+  margin: .15rem 0 .15rem;
+  font-size: clamp(2.45rem, 8vw, 4.25rem);
+  line-height: 1.04;
+  letter-spacing: -.055em;
+}
+.cosm h2 { margin: 0 0 .55rem; font-size: clamp(1.35rem, 4vw, 1.75rem); letter-spacing: -.025em; line-height: 1.22; }
+.cosm .cosm-tag {
+  color: #9fe4d8;
+  font-size: .75rem;
+  font-weight: 750;
+  letter-spacing: .055em;
+  margin: 0;
+  text-transform: uppercase;
+}
+.cosm-card .cosm-tag { color: #23635e; margin-bottom: .45rem; }
+.cosm-subtitle { color: #e0eaf2; margin: .35rem 0 .8rem; font-size: clamp(.91rem, 3.6vw, 1.2rem); }
+.cosm-status {
+  display: inline-block;
+  border: 1px solid #41736f;
+  border-radius: .4rem;
+  padding: .28rem .55rem;
+  background: #1d494c;
+  color: #e3fff4;
+  font-size: .78rem;
+  font-weight: 650;
+  margin: 0;
+}
 .cosm-registration, .cosm-tutorial {
-  width: min(68rem, calc(100% - 2rem));
-  margin: -1.25rem auto 0;
   display: grid;
   gap: 1rem;
   align-items: start;
+  margin-top: 1rem;
 }
-.cosm-registration { grid-template-columns: minmax(15rem, 1fr) minmax(0, 2fr); }
+.cosm-registration { grid-template-columns: minmax(0, 2fr) minmax(15rem, 1fr); }
+.cosm-registration > .cosm-card { grid-column: 1; grid-row: 1; }
 .cosm-tutorial { max-width: 45rem; }
-.cosm-card {
+.cosm-card, .cosm-info {
   background: #fff;
-  border: 1px solid #d4dfe4;
-  border-radius: .9rem;
-  padding: clamp(1rem, 3vw, 2rem);
-  box-shadow: 0 .3rem 1rem #162b3810;
+  border: 1px solid #dce5eb;
+  border-radius: .85rem;
   min-width: 0;
 }
-.cosm dl { margin: 0 0 1.5rem; }
-.cosm dl div { border-bottom: 1px solid #dee6ea; padding: .65rem 0; }
+.cosm-card { padding: clamp(1rem, 3vw, 2rem); }
+.cosm-info { display: grid; padding-inline: .9rem; }
+.cosm-info summary, .cosm-info > a {
+  min-height: 44px;
+  align-content: center;
+  color: #124950;
+  font-size: .88rem;
+  font-weight: 720;
+  cursor: pointer;
+}
+.cosm-info summary::marker { color: #52737e; }
+.cosm-info > a { text-decoration: none; border-top: 1px solid #e2e9ef; }
+.cosm-info > a > span { margin-left: .2rem; }
+.cosm dl { margin: 0 0 .5rem; color: #294356; font-size: .9rem; }
+.cosm dl div { border-top: 1px solid #e2e9ef; padding: .55rem 0; }
 .cosm dt { font-weight: 700; }
-.cosm dd { margin: .2rem 0 0; color: #425766; }
-.cosm progress { width: 100%; height: .65rem; accent-color: #067478; }
+.cosm dd { margin: .12rem 0 0; }
+.cosm-step {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .25rem 1rem;
+  font-size: .82rem;
+  font-weight: 700;
+  color: #3e5f70;
+}
+.cosm progress {
+  display: block;
+  width: 100%;
+  height: .4rem;
+  margin: .45rem 0 .9rem;
+  appearance: none;
+  border: 0;
+  border-radius: 9px;
+  overflow: hidden;
+  background: #dce8ec;
+  color: #087871;
+}
+.cosm progress::-webkit-progress-bar { background: #dce8ec; }
+.cosm progress::-webkit-progress-value { background: #087871; border-radius: 9px; }
+.cosm progress::-moz-progress-bar { background: #087871; border-radius: 9px; }
 .cosm fieldset { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
-.cosm .cosm-fields { display: grid; gap: 1.1rem; margin-top: 1.25rem; }
-.cosm-field { display: grid; gap: .45rem; }
-.cosm-field > label, .cosm legend { font-weight: 700; }
+.cosm .cosm-fields { display: grid; gap: 1rem; margin-top: .95rem; }
+.cosm-field { display: grid; gap: .35rem; min-width: 0; }
+.cosm-field > label, .cosm legend { font-weight: 680; }
 .cosm-field :is(input, select, textarea) {
   width: 100%;
-  min-height: 2.75rem;
+  min-width: 0;
+  min-height: 48px;
   padding: .6rem .75rem;
-  border: 1px solid #8c9fab;
-  border-radius: .4rem;
+  border: 1px solid #a5b6c2;
+  border-radius: .55rem;
   font: inherit;
   color: inherit;
-  background: #fff;
+  background: #fcfdff;
+  color-scheme: light;
 }
-.cosm-options { display: flex; flex-wrap: wrap; gap: .3rem 1rem; margin-top: .3rem; }
-.cosm-choice { display: flex; align-items: flex-start; gap: .55rem; padding: .3rem 0; }
-.cosm-choice input { margin: .2em 0 0; width: 1rem; height: 1rem; flex: none; accent-color: #067478; }
-.cosm-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1.25rem; }
-.cosm .btn { min-height: 2.75rem; padding: .6rem .9rem; text-decoration: none; background: #065d61; color: #fff; }
-.cosm .btn.sec { background: #e5f0f0; color: #15484a; }
+.cosm-field select option { background: #fcfdff; }
+.cosm-options { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .4rem; }
+.cosm-choice {
+  display: flex;
+  align-items: flex-start;
+  min-height: 44px;
+  gap: .6rem;
+  padding: .55rem .7rem;
+  border: 1px solid #d5e0e8;
+  border-radius: .55rem;
+  background: #fafcfd;
+  cursor: pointer;
+}
+.cosm-choice:has(input:checked) { border-color: #268177; background: #eaf7f3; }
+.cosm-choice input { margin: .22em 0 0; width: 1rem; height: 1rem; flex: none; accent-color: #087871; }
+.cosm-actions { display: flex; gap: .6rem; margin-top: 1.25rem; }
+.cosm .btn {
+  justify-content: center;
+  min-height: 48px;
+  padding: .65rem 1rem;
+  text-align: center;
+  text-decoration: none;
+  background: #07675f;
+  color: #fff;
+  border: 1px solid #07675f;
+  border-radius: .55rem;
+  box-shadow: none;
+}
+.cosm .btn.sec { background: #edf4f6; border-color: #d1e0e6; color: #154651; }
+.cosm .btn.sec:hover { background: #e2eef1; }
 .cosm .btn:disabled { opacity: .55; cursor: not-allowed; }
 .cosm :focus-visible { outline: 2px solid #087b80; outline-offset: 3px; }
 .cosm [aria-invalid="true"] { outline: 1px solid #ae2b30; outline-offset: 2px; }
 .cosm-error { color: #a2282d; font-weight: 700; }
-.cosm-note, .cosm-scenario { background: #edf5f5; padding: .75rem; border-radius: .4rem; }
-@media (max-width: 740px) {
-  .cosm-registration { grid-template-columns: minmax(0, 1fr); }
+.cosm-note, .cosm-scenario { background: #edf5f5; padding: .75rem; border-radius: .5rem; }
+@media (max-width: 680px) {
+  .cosm-wrap, .cosm-registration, .cosm-tutorial { width: calc(100% - 1.5rem); }
+  .cosm-wrap { padding-inline: .25rem; }
+  .cosm-registration { grid-template-columns: minmax(0, 1fr); gap: .75rem; margin-top: .75rem; }
+  .cosm-registration > .cosm-card { grid-column: auto; grid-row: auto; }
+  .cosm-info { grid-template-columns: minmax(0, 1fr) auto; gap: .75rem; }
+  .cosm-info > a { border-top: 0; align-self: start; }
+  .cosm-info:has(details[open]) { grid-template-columns: 1fr; gap: 0; }
+  .cosm-info:has(details[open]) > a { border-top: 1px solid #e2e9ef; }
+  .cosm-actions > :last-child { flex: 1; }
 }

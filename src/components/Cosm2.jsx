@@ -1,6 +1,5 @@
 import React, { useRef, useState } from 'react'
 import { fieldValue, registrationOpen, schedule, sections, tafNotice } from '../../server/src/cosm2-fields.js'
-import './cosm2.css'
 
 const formLink = '?curso=cosm2'
 const tutorialLink = '?curso=cosm2-tutorial'
@@ -135,22 +134,24 @@ function Registration() {
     }
   }
   return <>
-    <aside className="cosm-card">
-      <h2>Cronograma</h2>
-      <dl>{schedule.map(([label, date]) => <div key={label}><dt>{label}</dt><dd>{date}</dd></div>)}</dl>
-      <a className="btn sec" href={tutorialLink}>Abrir tutorial guiado</a>
+    <aside className="cosm-info">
+      <details>
+        <summary>Cronograma</summary>
+        <dl>{schedule.map(([label, date]) => <div key={label}><dt>{label}</dt><dd>{date}</dd></div>)}</dl>
+      </details>
+      <a href={tutorialLink}>Abrir tutorial guiado <span aria-hidden="true">↗</span></a>
     </aside>
     {done ? <article className="cosm-card">
       <h2 ref={heading} tabIndex={-1}>Inscrição recebida</h2>
       <p>O resultado das inscrições está previsto para 06/01/2027. A inscrição não garante vaga no curso.</p>
       <a className="btn" href={tutorialLink}>Iniciar tutorial guiado</a>
     </article> : <form className="cosm-card" onSubmit={submit} autoComplete="off">
-      <p className="cosm-tag">Inscrição · Etapa {step + 1} de {sections.length}</p>
-      <h2 ref={heading} tabIndex={-1}>{title}</h2>
+      <div className="cosm-step">
+        <span>Inscrição</span>
+        <span>Etapa {step + 1} de {sections.length}</span>
+      </div>
       <progress value={step + 1} max={sections.length} aria-label="Progresso da inscrição" />
-      <p className="cosm-note">{registrationOpen()
-        ? 'Inscrições abertas até 05/01/2027, no horário da Bahia.'
-        : 'O período de inscrições está fechado.'}</p>
+      <h2 ref={heading} tabIndex={-1}>{title}</h2>
       {step === sections.length - 1 && <p>Todos os termos devem ser aceitos para concluir a inscrição.</p>}
       <fieldset className="cosm-fields" disabled={busy} aria-label={title}>
         {fields.map((field) => <Field key={field[0]} field={field} value={values[field[0]]}
@@ -173,10 +174,18 @@ function Registration() {
 
 export default function Cosm2({ tutorial }) {
   return <main className="cosm">
-    <header>
-      <a href={tutorial ? formLink : './'}>{tutorial ? 'Voltar à inscrição' : 'Voltar ao SkyRescue'}</a>
-      <p className="cosm-tag">SkyRescue · Grupamento de Operações Aéreas</p>
-      <h1>2º Curso de Operador de Suporte Médico <span>(COSM 2)</span></h1>
+    <header className="cosm-hero">
+      <div className="cosm-wrap">
+        <a className="cosm-back" href={tutorial ? formLink : './'}><span aria-hidden="true">←</span> {tutorial ? 'Inscrição' : 'SkyRescue'}</a>
+        <div className="cosm-heading">
+          <p className="cosm-tag">Grupamento de Operações Aéreas</p>
+          <h1>{tutorial ? 'Tutorial SkyRescue' : 'COSM 2'}</h1>
+          <p className="cosm-subtitle">2º Curso de Operador de Suporte Médico</p>
+          {!tutorial && <p className="cosm-status">{registrationOpen()
+            ? 'Inscrições abertas até 5 de janeiro de 2027'
+            : 'Inscrições encerradas'}</p>}
+        </div>
+      </div>
     </header>
     <div className={tutorial ? 'cosm-tutorial' : 'cosm-registration'}>
       {tutorial ? <Tutorial /> : <Registration />}

@@ -8,6 +8,7 @@ import Acionamento from './components/Acionamento.jsx'
 import Cosm2 from './components/Cosm2.jsx'
 import { api } from './lib/backend.js'
 import './styles.css'
+import './components/cosm2.css'
 
 // Último usuário autenticado neste aparelho. Sem rede o app abre com ele —
 // só para trabalhar no que já está guardado aqui; nada sobe antes de
