@@ -327,6 +327,10 @@ export default function Acionamento({ onLogin }) {
             style={{ width: '100%', justifyContent: 'center', minHeight: 48, marginTop: 10 }}>
             Acompanhar acionamento já realizado
           </a>
+          <a className="btn sec" href="?curso=cosm2"
+            style={{ width: '100%', justifyContent: 'center', minHeight: 48, marginTop: 10 }}>
+            Inscrição COSM 2 · GOA
+          </a>
         </div>
       </div>
     )

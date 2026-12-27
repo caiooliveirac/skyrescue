@@ -236,6 +236,8 @@ export default function ConfigModal({ cfg, user, onSave, onClose }) {
 
         {user?.role === 'admin' && (
           <>
+            <h4>COSM 2</h4>
+            <a className="btn sec" href="/api/cosm2/inscricoes.csv" download>Baixar inscrições (CSV)</a>
             <h4>WhatsApp — bot do acionamento</h4>
             <div className="small" style={{ marginBottom: 8 }}>
               Cada acionamento feito na tela pública do site é avisado pelo chip da regulação no grupo vinculado e no privado dos plantonistas.

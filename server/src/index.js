@@ -16,6 +16,7 @@ import { portalConfigurado, destinoPortal } from './portal.js'
 import * as checklist from './checklist.js'
 import { clientIp, str, lerAcionamento, cadeiaAcionamento } from './acionamento-publico.js'
 import { listarPulsar } from './pulsar.js'
+import { cosm2Export, cosm2Registration } from './cosm2.js'
 
 const app = express()
 app.set('trust proxy', 1) // atrás do nginx/Cloudflare
@@ -24,11 +25,13 @@ app.set('trust proxy', 1) // atrás do nginx/Cloudflare
 // O teto de 3 MB é folga: o cliente já manda <500 kB (ver src/lib/photo.js).
 app.use('/api/lz-photos', express.json({ limit: '3mb' }))
 app.use('/api/checklist-goa/nc', express.json({ limit: '4mb' }))
+app.post('/api/cosm2/inscricoes', express.json({ limit: '32kb' }), cosm2Registration(query))
 app.use(express.json({ limit: '1mb' }))
 app.use(cookieParser())
 app.use(authMiddleware)
 // perfil de simulação: só o que está em SIMULADOR_PODE (auth.js); o resto, 403
 app.use(simuladorGate)
+app.get('/api/cosm2/inscricoes.csv', requireAdmin, cosm2Export(query))
 
 // `portal`: o botão "Painel" aparece (usuário marcado e servidor com a chave)
 // `interno`: interno(a) de medicina (acesso_portal) — vê a Escala dos internos

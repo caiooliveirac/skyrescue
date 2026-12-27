@@ -5,6 +5,7 @@ import Simulador from './components/Simulador.jsx'
 import Pulsar from './components/Pulsar.jsx'
 import Login from './components/Login.jsx'
 import Acionamento from './components/Acionamento.jsx'
+import Cosm2 from './components/Cosm2.jsx'
 import { api } from './lib/backend.js'
 import './styles.css'
 
@@ -19,7 +20,9 @@ const lembrado = () => { try { return JSON.parse(localStorage.getItem(LAST_USER)
 
 // App abre sem rede: o service worker guarda a casca (public/sw.js). Só em
 // http(s) — o bundle também roda aberto do disco (file://).
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+const course = new URLSearchParams(location.search).get('curso')
+const coursePage = course === 'cosm2' || course === 'cosm2-tutorial'
+if (!coursePage && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('/sw.js').catch((e) => console.warn('service worker:', e?.message || e))
 }
 
@@ -94,4 +97,6 @@ function Root() {
   )
 }
 
-createRoot(document.getElementById('root')).render(<Root />)
+createRoot(document.getElementById('root')).render(
+  coursePage ? <Cosm2 tutorial={course === 'cosm2-tutorial'} /> : <Root />
+)

@@ -441,3 +441,8 @@ CREATE TABLE IF NOT EXISTS pulsar_meta (
   valor      JSONB NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+CREATE TABLE IF NOT EXISTS cosm2_inscricoes (
+  cpf text PRIMARY KEY CHECK (cpf ~ '^[0-9]{11}$'),
+  respostas jsonb NOT NULL,
+  recebido_em timestamptz NOT NULL DEFAULT now()
+);
