@@ -144,6 +144,7 @@ function Registration() {
     {done ? <article className="cosm-card">
       <h2 ref={heading} tabIndex={-1}>Inscrição recebida</h2>
       <p>O resultado das inscrições está previsto para 06/01/2027. A inscrição não garante vaga no curso.</p>
+      <p>Vale o primeiro envio de cada CPF. Se você já tinha se inscrito e precisa corrigir algum dado, fale com a coordenação do curso.</p>
       <a className="btn" href={tutorialLink}>Iniciar tutorial guiado</a>
     </article> : <form className="cosm-card" onSubmit={submit} autoComplete="off">
       <div className="cosm-step">

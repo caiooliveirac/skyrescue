@@ -36,7 +36,7 @@ function Num({ label, value, onChange, step = 1, suffix }) {
   )
 }
 
-export default function ConfigModal({ cfg, user, onSave, onClose }) {
+export default function ConfigModal({ cfg, user, onSave, onClose, onInscricoes }) {
   const [c, setC] = useState(() => JSON.parse(JSON.stringify(cfg)))
   const [busyGeo, setBusyGeo] = useState(null)
   const [mapsLink, setMapsLink] = useState('')
@@ -237,7 +237,7 @@ export default function ConfigModal({ cfg, user, onSave, onClose }) {
         {user?.role === 'admin' && (
           <>
             <h4>COSM 2</h4>
-            <a className="btn sec" href="/api/cosm2/inscricoes.csv" download>Baixar inscrições (CSV)</a>
+            <button className="btn sec" type="button" onClick={onInscricoes}>Abrir inscrições</button>
             <h4>WhatsApp — bot do acionamento</h4>
             <div className="small" style={{ marginBottom: 8 }}>
               Cada acionamento feito na tela pública do site é avisado pelo chip da regulação no grupo vinculado e no privado dos plantonistas.
