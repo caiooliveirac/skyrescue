@@ -99,6 +99,7 @@ export const api = {
   desescalar: (id) => req('DELETE', `/escala/${id}`),
   trocarEscala: (id, userId) => req('PUT', `/escala/${id}`, { user_id: userId }),
   // admin
+  inscricoesCosm2: () => req('GET', '/cosm2/inscricoes'),
   listUsers: () => req('GET', '/users'),
   createUser: (u) => req('POST', '/users', u),
   updateUser: (id, patch) => req('PATCH', `/users/${id}`, patch),

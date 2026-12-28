@@ -65,6 +65,9 @@ jobs:
       - name: Testes de unidade (várias vítimas e centros de referência)
         run: node scripts/test-vitimas-referencias.js
 
+      - name: Testes de unidade (inscrições do COSM 2 — tela do admin e impressão)
+        run: node scripts/test-inscricoes.js
+
       - name: Testes de unidade (perfil de simulação barrado na API)
         run: cd server && npm ci --no-audit --no-fund && node scripts/test-simulador-gate.js
 

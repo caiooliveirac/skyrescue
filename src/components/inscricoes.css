@@ -1,0 +1,49 @@
+/* Tela Inscrições COSM 2 (#inscricoes). Base: .st-* em styles.css */
+.ins-erro { margin-bottom: 14px; }
+.ins-vazio { display: flex; flex-direction: column; gap: 4px; padding: 28px 22px; }
+.ins-filtros { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.ins-filtros select { width: auto; padding: 6px 10px; font-size: 13px; }
+.ins-exportar { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; margin-bottom: 14px; }
+.ins-exportar .btn, .ins-acoes .btn { text-decoration: none; min-height: 40px; }
+.ins-nada { padding: 24px 0; text-align: center; }
+.ins-lista { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
+.ins-item {
+  display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.4fr) 150px 170px; gap: 4px 18px; align-items: center;
+  width: 100%; padding: 11px 16px; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); font-size: 13.5px;
+}
+.ins-item:last-child { border-bottom: 0; }
+.ins-item:hover { background: rgba(148, 163, 184, 0.07); }
+.ins-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ins-item > span { min-width: 0; overflow-wrap: anywhere; }
+.ins-item small { display: block; color: var(--muted); font-size: 12px; }
+.ins-item .ins-quem b { font-size: 14.5px; }
+.ins-tel { font-variant-numeric: tabular-nums; }
+.ins-fim { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.ins-fim small { font-variant-numeric: tabular-nums; }
+
+.modal-bg.ins-bg { z-index: 1600; }
+.modal.ins-ficha { max-width: 760px; }
+.modal.ins-ficha h3 { margin: 0 0 3px; font-size: 20px; overflow-wrap: anywhere; }
+.ins-topo { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.ins-acoes { margin: 14px 0; }
+.ins-dados { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 20px; margin: 0; }
+.ins-dados > div { min-width: 0; }
+.ins-dados .largo { grid-column: 1 / -1; }
+.ins-dados dt { font-size: 12px; color: var(--muted); line-height: 1.35; }
+.ins-dados dd { margin: 1px 0 0; font-size: 14.5px; overflow-wrap: anywhere; white-space: pre-line; }
+.ins-ficha details summary { cursor: pointer; padding: 6px 0; }
+.ins-ficha details ul { margin: 4px 0 0; padding-left: 18px; }
+.ins-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line); }
+
+@media (max-width: 760px) {
+  .ins-item { grid-template-columns: minmax(0, 1fr) auto; padding: 12px 14px; }
+  .ins-item .ins-quem { grid-column: 1; }
+  .ins-item .ins-fim { grid-column: 2; grid-row: 1; }
+  .ins-item .ins-onde { grid-column: 1; }
+  .ins-item .ins-tel { grid-column: 2; text-align: right; }
+  .ins-exportar .row { width: 100%; }
+  .ins-exportar .btn { flex: 1 1 auto; }
+  .modal-bg.ins-bg { padding: 0; }
+  .modal.ins-ficha { border-radius: 0; border: 0; min-height: 100%; max-height: none; padding: 16px 16px 28px; }
+  .ins-dados { grid-template-columns: 1fr; }
+}

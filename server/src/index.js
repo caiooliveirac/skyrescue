@@ -16,7 +16,7 @@ import { portalConfigurado, destinoPortal } from './portal.js'
 import * as checklist from './checklist.js'
 import { clientIp, str, lerAcionamento, cadeiaAcionamento } from './acionamento-publico.js'
 import { listarPulsar } from './pulsar.js'
-import { cosm2Export, cosm2Registration } from './cosm2.js'
+import { cosm2Export, cosm2List, cosm2Registration } from './cosm2.js'
 
 const app = express()
 app.set('trust proxy', 1) // atrás do nginx/Cloudflare
@@ -31,6 +31,7 @@ app.use(cookieParser())
 app.use(authMiddleware)
 // perfil de simulação: só o que está em SIMULADOR_PODE (auth.js); o resto, 403
 app.use(simuladorGate)
+app.get('/api/cosm2/inscricoes', requireAdmin, cosm2List(query))
 app.get('/api/cosm2/inscricoes.csv', requireAdmin, cosm2Export(query))
 
 // `portal`: o botão "Painel" aparece (usuário marcado e servidor com a chave)

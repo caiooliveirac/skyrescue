@@ -33,6 +33,7 @@ import Comparativo, { useRotas } from './components/Comparativo.jsx'
 import { REQ_PACIENTE } from './lib/pendencias.js'
 import { ORIGENS_CASO, origemCasoCurto, ACIONAMENTO_CER_MIN, acionamentoTerrestre } from './lib/origem-caso.js'
 import ConfigModal from './components/ConfigModal.jsx'
+import Inscricoes from './components/Inscricoes.jsx'
 import SamuContactsModal from './components/SamuContacts.jsx'
 import ChecklistGoaModal from './components/ChecklistGoa.jsx'
 import PrintModal from './components/PrintModal.jsx'
@@ -42,16 +43,16 @@ import { DecisionStrip, wxHora, TimePanel, WeatherPanel, LZPanel, AlertsPanel, G
 import {
   IconHeli, IconPlus, IconFolder, IconPrint, IconSettings, IconSearch, IconPin,
   IconTarget, IconZap, IconCopy, IconSave, IconDownload, IconHelipadH,
-  IconClock, IconCloud, IconAlert, IconRoute, IconX, IconUsers, IconLayers, IconAmbulance, IconChart, IconCheck, IconCalendar, IconPulse,
+  IconClock, IconCloud, IconAlert, IconRoute, IconX, IconUsers, IconLayers, IconAmbulance, IconChart, IconCheck, IconCalendar, IconPulse, IconEdit,
 } from './components/Icons.jsx'
 
 // Telas do caso. No celular (cabine) o app mostra UMA por vez, escolhida no
 // hub de ícones; no desktop da central (>= 1020px) todas aparecem juntas como
 // sempre. A "rota" é só o hash da URL — sem router, e o botão voltar do
 // Android já sai da tela sem sair do caso.
-const VIEWS = ['hub', 'caso', 'fatores', 'navegar', 'nav', 'paciente', 'missao', 'stats', 'escala']
+const VIEWS = ['hub', 'caso', 'fatores', 'navegar', 'nav', 'paciente', 'missao', 'stats', 'escala', 'inscricoes']
 // telas cheias por cima do caso (sem os botões flutuantes de marcação/checklist)
-const TELA_CHEIA = ['nav', 'stats', 'escala']
+const TELA_CHEIA = ['nav', 'stats', 'escala', 'inscricoes']
 // abas do topo quando o celular está dentro de uma tela: trocar de tela é um
 // toque, sem passar pelo hub
 const VIEW_TABS = [
@@ -115,9 +116,11 @@ export default function App({ user, onLogout, onRelogin, onPulsar, casoPulsar })
   const veEscala = staff || Boolean(user?.interno)
   // contatos das centrais SAMU: internos também consultam (editar segue com admin/gestor)
   const veContatos = staff || Boolean(user?.interno)
+  // Inscrições do COSM 2: CPF e contato de candidatos, só o admin (o servidor também barra)
+  const veInscricoes = user?.role === 'admin'
   useEffect(() => {
-    if ((view === 'stats' && !staff) || (view === 'escala' && !veEscala)) go('hub')
-  }, [view, staff, veEscala])
+    if ((view === 'stats' && !staff) || (view === 'escala' && !veEscala) || (view === 'inscricoes' && !veInscricoes)) go('hub')
+  }, [view, staff, veEscala, veInscricoes])
   const voltar = (de) => go(voltarDe.current && voltarDe.current !== de ? voltarDe.current : 'hub')
 
   // ocorrência
@@ -1819,6 +1822,12 @@ export default function App({ user, onLogout, onRelogin, onPulsar, casoPulsar })
             <IconCalendar size={14} /> <span className="tlabel">Escala</span>
           </button>
         )}
+        {/* no celular a entrada é o ícone do hub: a barra não ganha mais uma linha */}
+        {veInscricoes && wide && (
+          <button className="tbtn" onClick={() => { voltarDe.current = view; go('inscricoes') }} title="Inscrições do COSM 2">
+            <IconEdit size={14} /> <span className="tlabel">Inscrições</span>
+          </button>
+        )}
         {onPulsar && (
           <button className="tbtn pulsar" onClick={onPulsar} title="PULSAR (IAM com supra): tempo aéreo × terrestre até o hospital de referência">
             <IconPulse size={15} /> <span className="tlabel">PULSAR</span>
@@ -1919,6 +1928,13 @@ export default function App({ user, onLogout, onRelogin, onPulsar, casoPulsar })
             <span className="t">Checklist</span>
             <span className="d">base GOA · diário</span>
           </button>
+          {veInscricoes && (
+            <button className="tile" onClick={() => { voltarDe.current = 'hub'; go('inscricoes') }}>
+              <IconEdit size={38} />
+              <span className="t">Inscrições</span>
+              <span className="d">COSM 2 · candidatos</span>
+            </button>
+          )}
           {onPulsar && (
             <button className="tile pulsar" onClick={onPulsar}>
               <IconPulse size={38} />
@@ -2525,13 +2541,17 @@ export default function App({ user, onLogout, onRelogin, onPulsar, casoPulsar })
       {showChecklistGoa && <ChecklistGoaModal user={user} onClose={() => setShowChecklistGoa(false)} />}
       {showSamus && veContatos && <SamuContactsModal user={user} onClose={() => setShowSamus(false)} />}
       {showRoster && <CrewRosterModal roster={roster} onChanged={refreshRoster} onClose={() => setShowRoster(false)} />}
-      {showCfg && <ConfigModal cfg={cfg} user={user} onClose={() => setShowCfg(false)} onSave={(c) => { setCfg(c); saveCfg(c); setShowCfg(false) }} />}
+      {showCfg && <ConfigModal cfg={cfg} user={user} onClose={() => setShowCfg(false)}
+        onInscricoes={() => { setShowCfg(false); voltarDe.current = view; go('inscricoes') }}
+        onSave={(c) => { setCfg(c); saveCfg(c); setShowCfg(false) }} />}
 
       {view === 'stats' && staff && (
         <Stats base={cfg.base} onClose={() => voltar('stats')} />
       )}
 
       {view === 'escala' && veEscala && <Escala user={user} onClose={() => voltar('escala')} />}
+
+      {view === 'inscricoes' && veInscricoes && <Inscricoes onClose={() => voltar('inscricoes')} />}
 
       {view === 'nav' && (
         <NavMode

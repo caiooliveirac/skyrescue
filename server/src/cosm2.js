@@ -50,6 +50,25 @@ export function cosm2Registration(query, now = () => new Date()) {
   }
 }
 
+// tela #inscricoes: só os campos do formulário, na ordem de chegada
+export function cosm2List(query) {
+  const names = sections.flatMap(([, entries]) => entries.map(([name]) => name)).filter((name) => name !== 'cpf')
+  return async (_req, res) => {
+    res.set('Cache-Control', 'no-store')
+    try {
+      const { rows } = await query('SELECT cpf, respostas, recebido_em FROM cosm2_inscricoes ORDER BY recebido_em, cpf')
+      return res.json({
+        inscricoes: rows.map(({ cpf, respostas, recebido_em }) => ({
+          ...Object.fromEntries(names.map((name) => [name, respostas[name]])), cpf, recebido_em,
+        })),
+      })
+    } catch (e) {
+      console.error('cosm2: falha ao listar inscrições', e.code)
+      return res.status(503).json({ error: 'Não foi possível carregar as inscrições.' })
+    }
+  }
+}
+
 function csvCell(value) {
   const text = Array.isArray(value) ? value.join(', ') : value === true ? 'Sim' : String(value ?? '')
   const safe = /^[\s\uFEFF]*[=+@-]|^[\t\r\n]/u.test(text) ? "'" + text : text
